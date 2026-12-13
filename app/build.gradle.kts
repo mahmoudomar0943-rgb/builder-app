@@ -1,3 +1,6 @@
+import java.io.File
+import java.util.Base64
+
 plugins {
     id("com.android.application")
 }
@@ -19,7 +22,7 @@ android {
             val b64 = System.getenv("KEYSTORE_B64")
             if (!b64.isNullOrBlank()) {
                 val store = File(rootDir, "signing.jks")
-                store.writeBytes(java.util.Base64.getDecoder().decode(b64))
+                store.writeBytes(Base64.getDecoder().decode(b64))
                 storeFile = store
                 storePassword = System.getenv("KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("KEY_ALIAS") ?: "builder"
@@ -30,10 +33,10 @@ android {
 
     buildTypes {
         getByName("debug") {
-            signingConfig = signingConfigs.findByName("shared") ?: signingConfig
+            signingConfigs.findByName("shared")?.let { signingConfig = it }
         }
         getByName("release") {
-            signingConfig = signingConfigs.findByName("shared")
+            signingConfigs.findByName("shared")?.let { signingConfig = it }
             isMinifyEnabled = false
         }
     }
