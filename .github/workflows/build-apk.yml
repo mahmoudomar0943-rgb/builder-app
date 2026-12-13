@@ -68,6 +68,175 @@ jobs:
               static final String GH_TOKEN = "$GH_PAT";
           }
           EOF
+          cat > app/src/main/java/com/mahmoud/builder/Store.java <<'JAVAEOF'
+          package com.mahmoud.builder;
+
+          import android.content.Context;
+          import android.content.SharedPreferences;
+
+          import org.json.JSONArray;
+
+          import java.util.ArrayList;
+          import java.util.HashMap;
+          import java.util.List;
+
+          final class Store {
+              private static Context ctx;
+              private static final HashMap<String, Object> memory = new HashMap<String, Object>();
+
+              private Store() {
+              }
+
+              static void attach(Context c) {
+                  if (c != null) {
+                      ctx = c.getApplicationContext();
+                  }
+              }
+
+              private static SharedPreferences sp() {
+                  if (ctx == null) return null;
+                  return ctx.getSharedPreferences("appstore", Context.MODE_PRIVATE);
+              }
+
+              static void putString(String key, String value) {
+                  SharedPreferences p = sp();
+                  if (p == null) {
+                      memory.put(key, value);
+                      return;
+                  }
+                  p.edit().putString(key, value == null ? "" : value).apply();
+              }
+
+              static String getString(String key, String fallback) {
+                  SharedPreferences p = sp();
+                  if (p == null) {
+                      Object v = memory.get(key);
+                      return v == null ? fallback : (String) v;
+                  }
+                  return p.getString(key, fallback);
+              }
+
+              static void putInt(String key, int value) {
+                  SharedPreferences p = sp();
+                  if (p == null) {
+                      memory.put(key, Integer.valueOf(value));
+                      return;
+                  }
+                  p.edit().putInt(key, value).apply();
+              }
+
+              static int getInt(String key, int fallback) {
+                  SharedPreferences p = sp();
+                  if (p == null) {
+                      Object v = memory.get(key);
+                      return v == null ? fallback : ((Integer) v).intValue();
+                  }
+                  return p.getInt(key, fallback);
+              }
+
+              static void putLong(String key, long value) {
+                  SharedPreferences p = sp();
+                  if (p == null) {
+                      memory.put(key, Long.valueOf(value));
+                      return;
+                  }
+                  p.edit().putLong(key, value).apply();
+              }
+
+              static long getLong(String key, long fallback) {
+                  SharedPreferences p = sp();
+                  if (p == null) {
+                      Object v = memory.get(key);
+                      return v == null ? fallback : ((Long) v).longValue();
+                  }
+                  return p.getLong(key, fallback);
+              }
+
+              static void putBool(String key, boolean value) {
+                  SharedPreferences p = sp();
+                  if (p == null) {
+                      memory.put(key, Boolean.valueOf(value));
+                      return;
+                  }
+                  p.edit().putBoolean(key, value).apply();
+              }
+
+              static boolean getBool(String key, boolean fallback) {
+                  SharedPreferences p = sp();
+                  if (p == null) {
+                      Object v = memory.get(key);
+                      return v == null ? fallback : ((Boolean) v).booleanValue();
+                  }
+                  return p.getBoolean(key, fallback);
+              }
+
+              static void putList(String key, List<String> items) {
+                  JSONArray arr = new JSONArray();
+                  if (items != null) {
+                      for (int i = 0; i < items.size(); i++) {
+                          String s = items.get(i);
+                          arr.put(s == null ? "" : s);
+                      }
+                  }
+                  putString(key, arr.toString());
+              }
+
+              static List<String> getList(String key) {
+                  List<String> out = new ArrayList<String>();
+                  String raw = getString(key, "");
+                  if (raw.length() == 0) return out;
+                  try {
+                      JSONArray arr = new JSONArray(raw);
+                      for (int i = 0; i < arr.length(); i++) {
+                          out.add(arr.optString(i, ""));
+                      }
+                  } catch (Exception e) {
+                  }
+                  return out;
+              }
+          }
+          JAVAEOF
+          cat > app/src/main/java/com/mahmoud/builder/StoreInitProvider.java <<'JAVAEOF'
+          package com.mahmoud.builder;
+
+          import android.content.ContentProvider;
+          import android.content.ContentValues;
+          import android.database.Cursor;
+          import android.net.Uri;
+
+          public class StoreInitProvider extends ContentProvider {
+              @Override
+              public boolean onCreate() {
+                  Store.attach(getContext());
+                  return true;
+              }
+
+              @Override
+              public Cursor query(Uri uri, String[] projection, String selection, String[] selectionArgs, String sortOrder) {
+                  return null;
+              }
+
+              @Override
+              public String getType(Uri uri) {
+                  return null;
+              }
+
+              @Override
+              public Uri insert(Uri uri, ContentValues values) {
+                  return null;
+              }
+
+              @Override
+              public int delete(Uri uri, String selection, String[] selectionArgs) {
+                  return 0;
+              }
+
+              @Override
+              public int update(Uri uri, ContentValues values, String selection, String[] selectionArgs) {
+                  return 0;
+              }
+          }
+          JAVAEOF
 
       - name: Apply generated source
         if: inputs.code != ''
