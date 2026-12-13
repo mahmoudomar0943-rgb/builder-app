@@ -350,8 +350,16 @@ jobs:
               return http_json(url, 8)
 
 
+          def flatness(img):
+              small = img.convert("RGB").resize((96, 96))
+              q = small.quantize(colors=16, method=Image.MEDIANCUT)
+              counts = sorted(q.getcolors() or [], reverse=True)
+              total = 96.0 * 96.0
+              return sum(c for c, _ in counts[:8]) / total
+
+
           def pick_photo(keywords):
-              for category in ("illustration", "photograph"):
+              for category in ("illustration",):
                   try:
                       data = search(keywords, category)
                   except Exception as e:
@@ -366,6 +374,8 @@ jobs:
                       h = it.get("height") or 0
                       if w < 300 or h < 300:
                           continue
+                      if h and (w / float(h) < 0.6 or w / float(h) > 1.67):
+                          continue
                       thumb = it.get("thumbnail")
                       if not thumb:
                           continue
@@ -374,6 +384,9 @@ jobs:
                           img = Image.open(io.BytesIO(raw)).convert("RGB")
                       except Exception as e:
                           sys.stderr.write("download failed: %s\n" % e)
+                          continue
+                      if flatness(img) < 0.78:
+                          sys.stderr.write("rejected %r: looks like a photograph\n" % (it.get("title") or ""))
                           continue
                       return img, it
               return None, None
