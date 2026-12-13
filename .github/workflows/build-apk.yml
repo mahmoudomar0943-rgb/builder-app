@@ -2,6 +2,15 @@ name: Build debug APK
 
 on:
   workflow_dispatch:
+    inputs:
+      title:
+        description: App title
+        required: false
+        default: ""
+      code:
+        description: MainActivity.java source
+        required: false
+        default: ""
   push:
     branches: [ main ]
 
@@ -14,6 +23,36 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: Apply generated source
+        if: inputs.code != ''
+        env:
+          APP_TITLE: ${{ inputs.title }}
+        run: |
+          cat > app/src/main/java/com/mahmoud/builder/MainActivity.java <<'JAVAEOF'
+          ${{ inputs.code }}
+          JAVAEOF
+          if ! grep -q "class MainActivity" app/src/main/java/com/mahmoud/builder/MainActivity.java; then
+            echo "Generated file does not contain class MainActivity"
+            exit 1
+          fi
+          TITLE="$(printf '%s' "$APP_TITLE" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')"
+          if [ -z "$TITLE" ]; then TITLE="تطبيقي"; fi
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">%s</string>\n</resources>\n' "$TITLE" > app/src/main/res/values/strings.xml
+
+      - name: Prepare signing
+        env:
+          SIGNING_JSON: ${{ secrets.SIGNING_JSON }}
+        run: |
+          python3 - "$GITHUB_ENV" <<'PYEOF'
+          import json, os, sys
+          d = json.loads(os.environ["SIGNING_JSON"])
+          with open(sys.argv[1], "a", encoding="utf-8") as f:
+              f.write("KEYSTORE_B64=" + d["store_b64"] + "\n")
+              f.write("KEYSTORE_PASSWORD=" + d["store_password"] + "\n")
+              f.write("KEY_ALIAS=" + d["alias"] + "\n")
+              f.write("KEY_PASSWORD=" + d["key_password"] + "\n")
+          PYEOF
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -24,7 +63,11 @@ jobs:
           gradle-version: '9.6.0'
 
       - name: Assemble debug APK
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: >
+          gradle assembleDebug --no-daemon --stacktrace
+          -PappId=com.mahmoud.built.gen
+          -PappVersionCode=${{ github.run_number }}
+          -PappVersionName=0.${{ github.run_number }}
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -37,7 +80,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${GITHUB_RUN_NUMBER}" \
+          gh release create "app-${GITHUB_RUN_NUMBER}" \
             app/build/outputs/apk/debug/app-debug.apk \
-            --title "Build ${GITHUB_RUN_NUMBER}" \
-            --notes "Debug-signed APK. Download it on the phone and open it."
+            --title "${{ inputs.title }}" \
+            --notes "Debug-signed APK."
