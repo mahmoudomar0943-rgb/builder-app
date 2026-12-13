@@ -11,6 +11,18 @@ on:
         description: MainActivity.java source (empty means build the builder app itself)
         required: false
         default: ""
+      emoji:
+        description: Emoji the model picked for the icon
+        required: false
+        default: ""
+      color:
+        description: Tile colour picked by the model, #RRGGBB
+        required: false
+        default: ""
+      keywords:
+        description: English words describing the app, used to find a free icon image
+        required: false
+        default: ""
   push:
     branches: [ main ]
 
@@ -27,6 +39,9 @@ jobs:
         env:
           APP_TITLE: ${{ inputs.title }}
           APP_CODE: ${{ inputs.code }}
+          EMOJI: ${{ inputs.emoji }}
+          COLOR: ${{ inputs.color }}
+          KEYWORDS: ${{ inputs.keywords }}
         run: |
           set -euo pipefail
           TITLE="$(printf '%s' "$APP_TITLE" | tr -d '\r' | tr '\n' ' ' | sed 's/  */ /g; s/^ *//; s/ *$//')"
@@ -50,7 +65,7 @@ jobs:
               exit 1
             fi
           fi
-          printf 'APPID=%s\nTITLE=%s\n' "$APPID" "$TITLE" >> "$GITHUB_ENV"
+          printf 'APPID=%s\nTITLE=%s\nEMOJI=%s\nCOLOR=%s\nKEYWORDS=%s\n' "$APPID" "$TITLE" "${EMOJI:-}" "${COLOR:-}" "${KEYWORDS:-}" >> "$GITHUB_ENV"
           echo "Package: $APPID"
           echo "Label:   $TITLE"
 
@@ -282,9 +297,277 @@ jobs:
 
       - name: Make the launcher icon
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          printf '%s' "$TITLE" > /tmp/appname.txt
           mkdir -p tools
-          cat > tools/MakeIcon.java <<'JAVAEOF'
+          cat > tools/icon.py <<'PYEOF'
+          import argparse
+          import colorsys
+          import hashlib
+          import io
+          import json
+          import os
+          import sys
+          import urllib.parse
+          import urllib.request
+
+          from PIL import Image, ImageDraw, ImageFont
+
+          SIZES = [("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)]
+          BAD = ("person", "people", "man", "woman", "child", "girl", "boy", "face", "portrait",
+                 "monk", "worker", "army", "soldier", "crowd", "hand", "logo", "brand", "nike",
+                 "apple", "google", "microsoft", "adidas", "coca", "politic", "weapon", "gun",
+                 "tattoo", "nude", "sexy")
+
+
+          def http_json(url, timeout):
+              req = urllib.request.Request(url, headers={"User-Agent": "builder-app/1.0"})
+              with urllib.request.urlopen(req, timeout=timeout) as r:
+                  return json.load(r)
+
+
+          def http_bytes(url, timeout, cap=4000000):
+              req = urllib.request.Request(url, headers={"User-Agent": "builder-app/1.0"})
+              with urllib.request.urlopen(req, timeout=timeout) as r:
+                  return r.read(cap)
+
+
+          def tags_of(it):
+              out = []
+              for x in (it.get("tags") or []):
+                  if isinstance(x, dict):
+                      out.append(str(x.get("name", "")))
+                  else:
+                      out.append(str(x))
+              return " ".join(out)
+
+
+          def search(term, category):
+              params = {"q": term, "license": "cc0,pdm,by", "page_size": 12}
+              if category:
+                  params["category"] = category
+              url = "https://api.openverse.org/v1/images/?" + urllib.parse.urlencode(params)
+              return http_json(url, 8)
+
+
+          def pick_photo(keywords):
+              for category in ("illustration", "photograph"):
+                  try:
+                      data = search(keywords, category)
+                  except Exception as e:
+                      sys.stderr.write("search failed (%s): %s\n" % (category, e))
+                      continue
+                  for it in data.get("results", []):
+                      title = (it.get("title") or "")
+                      blob = (title + " " + tags_of(it)).lower()
+                      if any(w in blob for w in BAD):
+                          continue
+                      w = it.get("width") or 0
+                      h = it.get("height") or 0
+                      if w < 300 or h < 300:
+                          continue
+                      thumb = it.get("thumbnail")
+                      if not thumb:
+                          continue
+                      try:
+                          raw = http_bytes(thumb, 10)
+                          img = Image.open(io.BytesIO(raw)).convert("RGB")
+                      except Exception as e:
+                          sys.stderr.write("download failed: %s\n" % e)
+                          continue
+                      return img, it
+              return None, None
+
+
+          def hash_color(name):
+              h = hashlib.sha1(name.encode("utf-8")).digest()
+              hue = (((h[0] & 0xFF) << 8) | (h[1] & 0xFF)) % 360
+              sat = 0.52 + ((h[2] & 0xFF) % 18) / 100.0
+              bri = 0.60 + ((h[3] & 0xFF) % 16) / 100.0
+              r, g, b = colorsys.hsv_to_rgb(hue / 360.0, sat, bri)
+              return (int(r * 255), int(g * 255), int(b * 255))
+
+
+          def shade(rgb, factor):
+              return tuple(max(0, min(255, int(c * factor))) for c in rgb)
+
+
+          def tile(size, base):
+              img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+              pad = max(1, int(size * 0.045))
+              w = size - 2 * pad
+              radius = int(size * 0.235)
+              grad = Image.new("RGB", (size, size), base)
+              bot = shade(base, 0.72)
+              for y in range(size):
+                  t = y / float(max(1, size - 1))
+                  c = tuple(int(base[i] + (bot[i] - base[i]) * t) for i in range(3))
+                  for x in range(size):
+                      grad.putpixel((x, y), c)
+              mask = Image.new("L", (size, size), 0)
+              ImageDraw.Draw(mask).rounded_rectangle([pad, pad, pad + w, pad + w], radius=radius, fill=255)
+              out = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+              out.paste(grad, (0, 0), mask)
+              edge = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+              ImageDraw.Draw(edge).rounded_rectangle([pad, pad, pad + w, pad + w], radius=radius,
+                                                     outline=(255, 255, 255, 34), width=max(1, int(size * 0.012)))
+              return Image.alpha_composite(out, edge)
+
+
+          def emoji_layer(emoji, size):
+              path = "/tmp/NotoColorEmoji.ttf"
+              if not os.path.exists(path) or os.path.getsize(path) < 1000000:
+                  try:
+                      with open(path, "wb") as f:
+                          f.write(http_bytes(
+                              "https://raw.githubusercontent.com/googlefonts/noto-emoji/v2.038/fonts/NotoColorEmoji.ttf",
+                              30, 20000000))
+                  except Exception as e:
+                      sys.stderr.write("emoji font download failed: %s\n" % e)
+                      return None
+              try:
+                  font = ImageFont.truetype(path, 109)
+                  canvas = Image.new("RGBA", (180, 180), (0, 0, 0, 0))
+                  ImageDraw.Draw(canvas).text((16, 16), emoji, font=font, embedded_color=True)
+                  box = canvas.getbbox()
+                  if not box:
+                      return None
+                  canvas = canvas.crop(box)
+                  target = int(size * 0.60)
+                  canvas = canvas.resize((target, target), Image.LANCZOS)
+                  layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+                  layer.paste(canvas, ((size - target) // 2, (size - target) // 2), canvas)
+                  return layer
+              except Exception as e:
+                  sys.stderr.write("emoji render failed: %s\n" % e)
+                  return None
+
+
+          def letter_layer(name, size):
+              glyph = None
+              thin = "اأإآلىـ١"
+              for ch in name:
+                  if ch.isalnum():
+                      if glyph is None:
+                          glyph = ch.upper()
+                      if ch not in thin:
+                          glyph = ch.upper()
+                          break
+              if not glyph:
+                  glyph = "?"
+              for fp in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):
+                  if os.path.exists(fp):
+                      try:
+                          font = ImageFont.truetype(fp, int(size * 0.54))
+                          layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+                          d = ImageDraw.Draw(layer)
+                          box = d.textbbox((0, 0), glyph, font=font)
+                          x = (size - (box[2] - box[0])) / 2.0 - box[0]
+                          y = (size - (box[3] - box[1])) / 2.0 - box[1]
+                          d.text((x, y), glyph, font=font, fill=(255, 255, 255, 255))
+                          return layer
+                      except Exception as e:
+                          sys.stderr.write("letter render failed: %s\n" % e)
+              return None
+
+
+          def write_all(img, resdir):
+              for dens, px in SIZES:
+                  d = os.path.join(resdir, "mipmap-" + dens)
+                  os.makedirs(d, exist_ok=True)
+                  img.resize((px, px), Image.LANCZOS).save(os.path.join(d, "ic_launcher.png"))
+
+
+          def write_credit(resdir, it):
+              creator = it.get("creator") or "unknown"
+              title = (it.get("title") or "image").replace("<", " ").replace(">", " ").replace("&", "and")
+              lic = (it.get("license") or "").upper()
+              ver = it.get("license_version") or ""
+              src = it.get("foreign_landing_url") or it.get("url") or ""
+              credit = "Icon: %s by %s, %s %s, %s" % (title, creator, lic, ver, src)
+              path = os.path.join(resdir, "values", "strings.xml")
+              if os.path.exists(path):
+                  s = open(path, encoding="utf-8").read()
+                  if "app_icon_credit" not in s:
+                      s = s.replace("</resources>", '    <string name="app_icon_credit">%s</string>\n</resources>'
+                                    % credit.replace("&", "&amp;"))
+                      open(path, "w", encoding="utf-8").write(s)
+              return credit
+
+
+          def main():
+              ap = argparse.ArgumentParser()
+              ap.add_argument("--name-file", required=True)
+              ap.add_argument("--emoji", default="")
+              ap.add_argument("--color", default="")
+              ap.add_argument("--keywords", default="")
+              ap.add_argument("--resdir", required=True)
+              a = ap.parse_args()
+              name = open(a.name_file, encoding="utf-8").read().strip() or "App"
+
+              base = None
+              if a.color.startswith("#") and len(a.color) == 7:
+                  try:
+                      base = tuple(int(a.color[i:i + 2], 16) for i in (1, 3, 5))
+                  except Exception:
+                      base = None
+              if base is None:
+                  base = hash_color(name)
+
+              if a.keywords.strip():
+                  img, it = pick_photo(a.keywords.strip())
+                  if img is not None:
+                      s = min(img.size)
+                      left = (img.width - s) // 2
+                      top = (img.height - s) // 2
+                      square = img.crop((left, top, left + s, top + s))
+                      mask = Image.new("L", square.size, 0)
+                      ImageDraw.Draw(mask).rounded_rectangle([0, 0, square.size[0] - 1, square.size[1] - 1],
+                                                             radius=int(square.size[0] * 0.22), fill=255)
+                      rounded = Image.new("RGBA", square.size, (0, 0, 0, 0))
+                      rounded.paste(square.convert("RGBA"), (0, 0), mask)
+                      write_all(rounded, a.resdir)
+                      credit = ""
+                      if (it.get("license") or "") == "by":
+                          credit = write_credit(a.resdir, it)
+                      print("ICON=photo title=%r license=%s credit=%r" % (it.get("title"), it.get("license"), credit))
+                      return 0
+                  print("ICON=photo none")
+
+              if a.emoji.strip():
+                  img = tile(192, base)
+                  layer = emoji_layer(a.emoji.strip(), 192)
+                  if layer is not None:
+                      write_all(Image.alpha_composite(img, layer), a.resdir)
+                      print("ICON=emoji %r" % a.emoji.strip())
+                      return 0
+                  print("ICON=emoji failed")
+
+              img = tile(192, base)
+              layer = letter_layer(name, 192)
+              if layer is not None:
+                  img = Image.alpha_composite(img, layer)
+              write_all(img, a.resdir)
+              print("ICON=letter")
+              return 0
+
+
+          if __name__ == "__main__":
+              sys.exit(main())
+          PYEOF
+          python3 -m pip install --quiet --disable-pip-version-check pillow > /dev/null 2>&1 || true
+          OK=0
+          if python3 -c "import PIL" > /dev/null 2>&1; then
+            if timeout 100 python3 tools/icon.py --name-file /tmp/appname.txt --emoji "${EMOJI:-}" --color "${COLOR:-}" --keywords "${KEYWORDS:-}" --resdir app/src/main/res; then
+              OK=1
+            fi
+          else
+            echo "Pillow unavailable, skipping the image search"
+          fi
+          if [ "$OK" != "1" ] || [ ! -f app/src/main/res/mipmap-xxxhdpi/ic_launcher.png ]; then
+            echo "falling back to the drawn tile"
+            cat > tools/MakeIcon.java <<'JAVAEOF'
           import java.awt.*;
           import java.awt.geom.*;
           import java.awt.image.*;
@@ -377,8 +660,8 @@ jobs:
               }
           }
           JAVAEOF
-          printf '%s' "$TITLE" > /tmp/appname.txt
-          java -Djava.awt.headless=true -Dfile.encoding=UTF-8 tools/MakeIcon.java /tmp/appname.txt app/src/main/res
+            java -Djava.awt.headless=true -Dfile.encoding=UTF-8 tools/MakeIcon.java /tmp/appname.txt app/src/main/res || true
+          fi
           find app/src/main/res -name 'ic_launcher.png' | sort
 
       - name: Assemble debug APK
