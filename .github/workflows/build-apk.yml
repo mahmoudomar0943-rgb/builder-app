@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       title:
-        description: App title
+        description: App name (used for the label and the package name)
         required: false
         default: ""
       code:
-        description: MainActivity.java source
+        description: MainActivity.java source (empty means build the builder app itself)
         required: false
         default: ""
   push:
@@ -22,6 +22,37 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+
+      - name: Work out the app identity
+        env:
+          APP_TITLE: ${{ inputs.title }}
+          APP_CODE: ${{ inputs.code }}
+        run: |
+          set -euo pipefail
+          TITLE="$(printf '%s' "$APP_TITLE" | tr -d '\r' | tr '\n' ' ' | sed 's/  */ /g; s/^ *//; s/ *$//')"
+          if [ -z "$APP_CODE" ]; then
+            APPID="com.mahmoud.builder"
+            if [ -z "$TITLE" ]; then TITLE="ابنِ تطبيقك"; fi
+          else
+            if [ -z "$TITLE" ]; then TITLE="تطبيقي"; fi
+            SLUG="$(printf '%s' "$TITLE" | tr 'A-Z' 'a-z' | tr -cd 'a-z0-9')"
+            if [ "${#SLUG}" -lt 3 ]; then
+              SLUG="app$(printf '%s' "$TITLE" | sha1sum | cut -c1-8)"
+            fi
+            SLUG="$(printf '%s' "$SLUG" | cut -c1-20)"
+            case "$SLUG" in
+              [a-z]*) ;;
+              *) SLUG="a$SLUG" ;;
+            esac
+            APPID="com.mahmoud.generated.$SLUG"
+            if [ "$APPID" = "com.mahmoud.builder" ]; then
+              echo "A generated app may never take the builder's package name"
+              exit 1
+            fi
+          fi
+          printf 'APPID=%s\nTITLE=%s\n' "$APPID" "$TITLE" >> "$GITHUB_ENV"
+          echo "Package: $APPID"
+          echo "Label:   $TITLE"
 
       - name: Write runtime secrets
         env:
@@ -40,8 +71,6 @@ jobs:
 
       - name: Apply generated source
         if: inputs.code != ''
-        env:
-          APP_TITLE: ${{ inputs.title }}
         run: |
           cat > app/src/main/java/com/mahmoud/builder/MainActivity.java <<'JAVAEOF'
           ${{ inputs.code }}
@@ -50,10 +79,14 @@ jobs:
             echo "Generated file does not contain class MainActivity"
             exit 1
           fi
+
+      - name: Write the app label
+        run: |
+          set -euo pipefail
           mkdir -p app/src/main/res/values
-          TITLE="$(printf '%s' "$APP_TITLE" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')"
-          if [ -z "$TITLE" ]; then TITLE="تطبيقي"; fi
-          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">%s</string>\n</resources>\n' "$TITLE" > app/src/main/res/values/strings.xml
+          TITLE_ESC="$(printf '%s' "$TITLE" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')"
+          printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">%s</string>\n</resources>\n' "$TITLE_ESC" > app/src/main/res/values/strings.xml
+          cat app/src/main/res/values/strings.xml
 
       - name: Prepare signing
         env:
@@ -81,9 +114,22 @@ jobs:
       - name: Assemble debug APK
         run: >
           gradle assembleDebug --no-daemon --stacktrace
-          -PappId=com.mahmoud.built.gen
+          -PappId="$APPID"
           -PappVersionCode=${{ github.run_number }}
           -PappVersionName=0.${{ github.run_number }}
+
+      - name: Verify the APK identity
+        run: |
+          set -euo pipefail
+          AAPT2="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/aapt2"
+          BADGING="$("$AAPT2" dump badging app/build/outputs/apk/debug/app-debug.apk | head -1)"
+          echo "$BADGING"
+          PKG="$(printf '%s' "$BADGING" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")"
+          echo "built package: $PKG | expected: $APPID"
+          if [ "$PKG" != "$APPID" ]; then
+            echo "Package mismatch, refusing to publish"
+            exit 1
+          fi
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
@@ -98,5 +144,5 @@ jobs:
         run: |
           gh release create "app-${GITHUB_RUN_NUMBER}" \
             app/build/outputs/apk/debug/app-debug.apk \
-            --title "${{ inputs.title }}" \
-            --notes "Debug-signed APK."
+            --title "$TITLE" \
+            --notes "Debug-signed APK. Package: $APPID"
