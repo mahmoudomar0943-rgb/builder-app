@@ -23,6 +23,10 @@ on:
         description: English words describing the app, used to find a free icon image
         required: false
         default: ""
+      picture:
+        description: Set to 1 only when the model asked for a picture instead of a symbol
+        required: false
+        default: ""
   push:
     branches: [ main ]
 
@@ -42,6 +46,7 @@ jobs:
           EMOJI: ${{ inputs.emoji }}
           COLOR: ${{ inputs.color }}
           KEYWORDS: ${{ inputs.keywords }}
+          PICTURE: ${{ inputs.picture }}
         run: |
           set -euo pipefail
           TITLE="$(printf '%s' "$APP_TITLE" | tr -d '\r' | tr '\n' ' ' | sed 's/  */ /g; s/^ *//; s/ *$//')"
@@ -65,7 +70,7 @@ jobs:
               exit 1
             fi
           fi
-          printf 'APPID=%s\nTITLE=%s\nEMOJI=%s\nCOLOR=%s\nKEYWORDS=%s\n' "$APPID" "$TITLE" "${EMOJI:-}" "${COLOR:-}" "${KEYWORDS:-}" >> "$GITHUB_ENV"
+          printf 'APPID=%s\nTITLE=%s\nEMOJI=%s\nCOLOR=%s\nKEYWORDS=%s\nPICTURE=%s\n' "$APPID" "$TITLE" "${EMOJI:-}" "${COLOR:-}" "${KEYWORDS:-}" "${PICTURE:-}" >> "$GITHUB_ENV"
           echo "Package: $APPID"
           echo "Label:   $TITLE"
 
@@ -515,6 +520,7 @@ jobs:
               ap.add_argument("--emoji", default="")
               ap.add_argument("--color", default="")
               ap.add_argument("--keywords", default="")
+              ap.add_argument("--picture", default="")
               ap.add_argument("--resdir", required=True)
               a = ap.parse_args()
               name = open(a.name_file, encoding="utf-8").read().strip() or "App"
@@ -528,7 +534,7 @@ jobs:
               if base is None:
                   base = hash_color(name)
 
-              if a.keywords.strip():
+              if a.picture.strip() and a.keywords.strip():
                   img, it = pick_photo(a.keywords.strip())
                   if img is not None:
                       s = min(img.size)
@@ -572,7 +578,7 @@ jobs:
           python3 -m pip install --quiet --disable-pip-version-check pillow > /dev/null 2>&1 || true
           OK=0
           if python3 -c "import PIL" > /dev/null 2>&1; then
-            if timeout 100 python3 tools/icon.py --name-file /tmp/appname.txt --emoji "${EMOJI:-}" --color "${COLOR:-}" --keywords "${KEYWORDS:-}" --resdir app/src/main/res; then
+            if timeout 100 python3 tools/icon.py --name-file /tmp/appname.txt --emoji "${EMOJI:-}" --color "${COLOR:-}" --keywords "${KEYWORDS:-}" --picture "${PICTURE:-}" --resdir app/src/main/res; then
               OK=1
             fi
           else
