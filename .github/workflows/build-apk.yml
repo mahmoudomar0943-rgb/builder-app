@@ -23,6 +23,21 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: Write runtime secrets
+        env:
+          GEMINI_KEY: ${{ secrets.GEMINI_KEY }}
+          GH_PAT: ${{ secrets.GH_PAT }}
+        run: |
+          mkdir -p app/src/main/java/com/mahmoud/builder
+          cat > app/src/main/java/com/mahmoud/builder/Secrets.java <<EOF
+          package com.mahmoud.builder;
+
+          final class Secrets {
+              static final String GEMINI_KEY = "$GEMINI_KEY";
+              static final String GH_TOKEN = "$GH_PAT";
+          }
+          EOF
+
       - name: Apply generated source
         if: inputs.code != ''
         env:
