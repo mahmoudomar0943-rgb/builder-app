@@ -63,7 +63,7 @@ public class MainActivity extends Activity {
         + "- Arabic text in the UI is fine.\n"
         + "- If the app must remember something after it is closed (a count, a name, a list), use the class Store. It is already in the project and needs no setup: Store.putInt(\"count\", n) and Store.getInt(\"count\", 0); Store.putString(\"name\", s) and Store.getString(\"name\", \"\"); Store.putBool(\"on\", b) and Store.getBool(\"on\", false); Store.putList(\"items\", list) and Store.getList(\"items\") which returns a List<String>. Load the values in onCreate and save the value the moment it changes. Never use SharedPreferences, files or databases directly.\n"
         + "- Output ONLY the raw Java source. No markdown fences, no explanation, no text before or after.\n\n"
-        + "- Your answer must start with exactly one line in this form: ICON: <one emoji> <#RRGGBB colour> <two English words about the app>. Example: ICON: \ud83e\uddee #1E88E5 calculator math. Pick an emoji that still reads clearly when tiny, and a colour that suits it. Then write the Java code on the following lines.\n\n"
+        + "- Your answer must start with exactly one line in this form: ICON: <one emoji> <#RRGGBB colour> <two English words about the app>. Example: ICON: \ud83e\uddee #1E88E5 calculator math. Pick an emoji that still reads clearly when tiny, and a colour that suits it. Only if this app is really about a picture rather than a symbol, add the word PICTURE at the end of that line; otherwise do not. Then write the Java code on the following lines.\n\n"
         + "The app should do this: ";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -85,6 +85,7 @@ public class MainActivity extends Activity {
     private String iconEmoji = "";
     private String iconColor = "";
     private String iconWords = "";
+    private String iconPicture = "";
     private long buildStart = 0;
     private SharedPreferences prefs;
     private String lastApkUrl = "";
@@ -581,6 +582,7 @@ public class MainActivity extends Activity {
         iconEmoji = "";
         iconColor = "";
         iconWords = "";
+        iconPicture = "";
         int idx = raw == null ? -1 : raw.indexOf("ICON:");
         if (idx >= 0) {
             int end = raw.indexOf('\n', idx);
@@ -595,6 +597,8 @@ public class MainActivity extends Activity {
                 } else if (iconEmoji.length() == 0 && !part.startsWith("#")
                         && Character.codePointAt(part, 0) > 0x2000) {
                     iconEmoji = part;
+                } else if (part.equalsIgnoreCase("picture")) {
+                    iconPicture = "1";
                 } else if (part.matches("[A-Za-z][A-Za-z0-9\\-]{1,20}")) {
                     if (words.length() > 0) words.append(' ');
                     words.append(part.toLowerCase());
@@ -724,7 +728,8 @@ public class MainActivity extends Activity {
         JSONObject inputs = new JSONObject().put("title", title).put("code", code)
                 .put("emoji", emoji == null ? "" : emoji)
                 .put("color", color == null ? "" : color)
-                .put("keywords", words == null ? "" : words);
+                .put("keywords", words == null ? "" : words)
+                .put("picture", iconPicture);
         JSONObject body = new JSONObject().put("ref", "main").put("inputs", inputs);
         OutputStream os = c.getOutputStream();
         os.write(body.toString().getBytes(StandardCharsets.UTF_8));
