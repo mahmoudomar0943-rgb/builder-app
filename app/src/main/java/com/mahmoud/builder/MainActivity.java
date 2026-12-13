@@ -55,6 +55,8 @@ public class MainActivity extends Activity {
 
     private final Handler ui = new Handler(Looper.getMainLooper());
     private EditText idea;
+    private EditText appName;
+    private String builtName = "";
     private TextView status;
     private TextView log;
     private TextView link;
@@ -109,6 +111,20 @@ public class MainActivity extends Activity {
         idea.setPadding(pad, pad, pad, pad);
         root.addView(idea, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        appName = new EditText(this);
+        appName.setHint("اسم التطبيق (لو سيبته فاضي هسميه من الفكرة)");
+        appName.setHintTextColor(Color.rgb(150, 150, 150));
+        appName.setTextSize(16);
+        appName.setTextColor(Color.rgb(20, 20, 20));
+        appName.setSingleLine(true);
+        appName.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        appName.setBackgroundColor(Color.rgb(242, 243, 245));
+        appName.setPadding(pad, (int) (14 * d), pad, (int) (14 * d));
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        np.topMargin = gap;
+        root.addView(appName, np);
 
         build = new Button(this);
         build.setText("ابني");
@@ -188,7 +204,7 @@ public class MainActivity extends Activity {
     private void setLink(final String url) {
         ui.post(new Runnable() { public void run() {
             lastApkUrl = url;
-            link.setText("التطبيق جاهز، اكبس هنا عشان تنزّله");
+            link.setText("«" + builtName + "» جاهز، اكبس هنا عشان تنزّله");
             link.setVisibility(TextView.VISIBLE);
         } });
     }
@@ -199,6 +215,7 @@ public class MainActivity extends Activity {
             status.setText("اكتب الفكرة الأول.");
             return;
         }
+        builtName = resolveName(text);
         attempt = attempt + 1;
         build.setEnabled(false);
         setRetry(false);
@@ -218,9 +235,9 @@ public class MainActivity extends Activity {
                         throw new Exception("الموديل رجع كود غير صالح");
                     }
 
-                    setStatus("برفع الكود على جيت هب...");
+                    setStatus("ببني «" + builtName + "» على جيت هب...");
                     long baseline = latestRunId();
-                    dispatch("تطبيقي " + attempt, code);
+                    dispatch(builtName, code);
 
                     setStatus("جاري البناء...");
                     JSONObject run = waitForRun(baseline);
@@ -232,7 +249,7 @@ public class MainActivity extends Activity {
                         String url = "https://github.com/" + OWNER + "/" + REPO
                                 + "/releases/download/app-" + number + "/app-debug.apk";
                         lastErrorText = "";
-                        setStatus("خلص. التطبيق اتبنى بنجاح.");
+                        setStatus("خلص. «" + builtName + "» اتبنى بنجاح، وهتلاقيه جنب البرنامج ده في شاشة التطبيقات.");
                         setLink(url);
                     } else {
                         lastErrorText = fetchLog(runId);
@@ -249,6 +266,25 @@ public class MainActivity extends Activity {
                 }
             }
         }).start();
+    }
+
+    private String resolveName(String text) {
+        String typed = appName.getText().toString().trim();
+        if (typed.length() > 0) {
+            return typed.length() > 40 ? typed.substring(0, 40).trim() : typed;
+        }
+        String cleaned = text.replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+        String[] words = cleaned.split(" ");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < words.length && i < 4; i++) {
+            if (words[i].length() == 0) continue;
+            if (sb.length() > 0) sb.append(' ');
+            sb.append(words[i]);
+        }
+        String name = sb.toString().trim();
+        if (name.length() > 30) name = name.substring(0, 30).trim();
+        if (name.length() == 0) name = "\u062a\u0637\u0628\u064a\u0642\u064a";
+        return name;
     }
 
     private String askGemini(String prompt) throws Exception {
