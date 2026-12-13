@@ -111,6 +111,107 @@ jobs:
         with:
           gradle-version: '9.6.0'
 
+      - name: Make the launcher icon
+        run: |
+          set -euo pipefail
+          mkdir -p tools
+          cat > tools/MakeIcon.java <<'JAVAEOF'
+          import java.awt.*;
+          import java.awt.geom.*;
+          import java.awt.image.*;
+          import java.io.*;
+          import java.security.MessageDigest;
+          import javax.imageio.ImageIO;
+
+          public class MakeIcon {
+              public static void main(String[] args) throws Exception {
+                  String name = "App";
+                  if (args.length > 0) {
+                      byte[] nb = java.nio.file.Files.readAllBytes(java.nio.file.Paths.get(args[0]));
+                      name = new String(nb, "UTF-8").trim();
+                      if (name.isEmpty()) name = "App";
+                  }
+                  String dir = args.length > 1 ? args[1] : ".";
+                  int[] sizes = {48, 72, 96, 144, 192};
+                  String[] dens = {"mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi"};
+                  byte[] h = MessageDigest.getInstance("SHA-1").digest(name.getBytes("UTF-8"));
+                  int hue = (((h[0] & 0xFF) << 8) | (h[1] & 0xFF)) % 360;
+                  float sat = 0.52f + ((h[2] & 0xFF) % 18) / 100f;
+                  float bri = 0.60f + ((h[3] & 0xFF) % 16) / 100f;
+                  Color bgTop = Color.getHSBColor(hue / 360f, sat, bri);
+                  Color bgBot = Color.getHSBColor(hue / 360f, Math.min(1f, sat + 0.16f), Math.max(0.22f, bri - 0.26f));
+                  String glyph = firstGlyph(name);
+                  for (int i = 0; i < sizes.length; i++) {
+                      BufferedImage img = render(sizes[i], bgTop, bgBot, glyph);
+                      File out = new File(dir, "mipmap-" + dens[i]);
+                      out.mkdirs();
+                      ImageIO.write(img, "png", new File(out, "ic_launcher.png"));
+                      System.out.println("wrote " + new File(out, "ic_launcher.png") + " " + img.getWidth() + "px glyph=" + glyph);
+                  }
+              }
+
+              static boolean thin(int cp) {
+                  return cp == 0x0627 || cp == 0x0623 || cp == 0x0625 || cp == 0x0622
+                          || cp == 0x0644 || cp == 0x0649 || cp == 0x0640 || cp == 0x0661;
+              }
+
+              static String firstGlyph(String name) {
+                  String first = "";
+                  for (int i = 0; i < name.length(); ) {
+                      int cp = name.codePointAt(i);
+                      if (Character.isLetterOrDigit(cp)) {
+                          String g = new String(Character.toChars(cp)).toUpperCase();
+                          if (first.isEmpty()) first = g;
+                          if (!thin(cp)) return g;
+                      }
+                      i += Character.charCount(cp);
+                  }
+                  return first.isEmpty() ? "?" : first;
+              }
+
+              static BufferedImage render(int size, Color top, Color bot, String glyph) {
+                  BufferedImage img = new BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB);
+                  Graphics2D g = img.createGraphics();
+                  g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+                  g.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                  g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE);
+                  g.setRenderingHint(RenderingHints.KEY_RENDERING, RenderingHints.VALUE_RENDER_QUALITY);
+
+                  float pad = size * 0.045f;
+                  float w = size - 2 * pad;
+                  RoundRectangle2D plate = new RoundRectangle2D.Float(pad, pad, w, w, size * 0.235f, size * 0.235f);
+                  g.setPaint(new GradientPaint(0, pad, top, 0, size - pad, bot));
+                  g.fill(plate);
+
+                  g.setColor(new Color(255, 255, 255, 34));
+                  g.setStroke(new BasicStroke(Math.max(1f, size * 0.012f)));
+                  g.draw(new RoundRectangle2D.Float(pad + size * 0.012f, pad + size * 0.012f,
+                          w - size * 0.024f, w - size * 0.024f, size * 0.215f, size * 0.215f));
+
+                  Font f = new Font("DejaVu Sans", Font.BOLD, Math.round(size * 0.54f));
+                  if (!f.canDisplay(glyph.codePointAt(0))) {
+                      f = new Font("SansSerif", Font.BOLD, Math.round(size * 0.54f));
+                  }
+                  g.setFont(f);
+                  FontMetrics fm = g.getFontMetrics();
+                  int gw = fm.stringWidth(glyph);
+                  int gh = fm.getAscent();
+                  float x = (size - gw) / 2f;
+                  float y = (size + gh) / 2f - fm.getDescent() * 0.15f;
+
+                  g.setColor(new Color(0, 0, 0, 46));
+                  g.drawString(glyph, x, y + Math.max(1f, size * 0.012f));
+                  g.setColor(Color.WHITE);
+                  g.drawString(glyph, x, y);
+                  g.dispose();
+                  return img;
+              }
+          }
+          JAVAEOF
+          printf '%s' "$TITLE" > /tmp/appname.txt
+          java -Djava.awt.headless=true -Dfile.encoding=UTF-8 tools/MakeIcon.java /tmp/appname.txt app/src/main/res
+          find app/src/main/res -name 'ic_launcher.png' | sort
+
       - name: Assemble debug APK
         run: >
           gradle assembleDebug --no-daemon --stacktrace
