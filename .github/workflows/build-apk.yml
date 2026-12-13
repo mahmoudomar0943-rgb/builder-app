@@ -35,6 +35,7 @@ jobs:
             echo "Generated file does not contain class MainActivity"
             exit 1
           fi
+          mkdir -p app/src/main/res/values
           TITLE="$(printf '%s' "$APP_TITLE" | sed 's/&/\&amp;/g; s/</\&lt;/g; s/>/\&gt;/g')"
           if [ -z "$TITLE" ]; then TITLE="تطبيقي"; fi
           printf '<?xml version="1.0" encoding="utf-8"?>\n<resources>\n    <string name="app_name">%s</string>\n</resources>\n' "$TITLE" > app/src/main/res/values/strings.xml
