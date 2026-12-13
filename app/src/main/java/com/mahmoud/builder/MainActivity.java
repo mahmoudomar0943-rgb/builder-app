@@ -61,6 +61,7 @@ public class MainActivity extends Activity {
         + "- import only android.*, java.* and org.json classes.\n"
         + "- compileSdk 36, minSdk 26, Java 17. Do not use APIs newer than API 26 without a version check.\n"
         + "- Arabic text in the UI is fine.\n"
+        + "- If the app must remember something after it is closed (a count, a name, a list), use the class Store. It is already in the project and needs no setup: Store.putInt(\"count\", n) and Store.getInt(\"count\", 0); Store.putString(\"name\", s) and Store.getString(\"name\", \"\"); Store.putBool(\"on\", b) and Store.getBool(\"on\", false); Store.putList(\"items\", list) and Store.getList(\"items\") which returns a List<String>. Load the values in onCreate and save the value the moment it changes. Never use SharedPreferences, files or databases directly.\n"
         + "- Output ONLY the raw Java source. No markdown fences, no explanation, no text before or after.\n\n"
         + "The app should do this: ";
 
