@@ -2,6 +2,7 @@ package com.mahmoud.builder;
 
 import android.app.Activity;
 import android.content.ContentValues;
+import android.content.SharedPreferences;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -21,6 +22,7 @@ import android.widget.Button;
 import android.widget.HorizontalScrollView;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -31,6 +33,9 @@ import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -70,6 +75,13 @@ public class MainActivity extends Activity {
     private Button retry;
     private Button installBtn;
     private Uri lastApkUri = null;
+    private ProgressBar bar;
+    private Button codeBtn;
+    private TextView codeView;
+    private TextView quotaView;
+    private String lastCode = "";
+    private long buildStart = 0;
+    private SharedPreferences prefs;
     private String lastApkUrl = "";
     private String lastErrorText = "";
     private int attempt = 0;
@@ -117,6 +129,12 @@ public class MainActivity extends Activity {
         idea.setMinLines(8);
         idea.setBackgroundColor(Color.rgb(242, 243, 245));
         idea.setPadding(pad, pad, pad, pad);
+        quotaView = new TextView(this);
+        quotaView.setTextSize(12);
+        quotaView.setTextColor(Color.rgb(120, 120, 120));
+        quotaView.setPadding(0, 0, 0, (int) (6 * d));
+        root.addView(quotaView);
+
         root.addView(idea, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -196,6 +214,15 @@ public class MainActivity extends Activity {
         bp.topMargin = gap;
         root.addView(build, bp);
 
+        bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setMax(100);
+        bar.setProgress(0);
+        bar.setVisibility(ProgressBar.GONE);
+        LinearLayout.LayoutParams brp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, (int) (10 * d));
+        brp.topMargin = (int) (10 * d);
+        root.addView(bar, brp);
+
         status = new TextView(this);
         status.setText("جاهز.");
         status.setTextSize(16);
@@ -243,12 +270,81 @@ public class MainActivity extends Activity {
         });
         root.addView(retry);
 
+        codeBtn = new Button(this);
+        codeBtn.setText("شوف الكود اللي اتكتب");
+        codeBtn.setTextSize(14);
+        codeBtn.setAllCaps(false);
+        codeBtn.setBackgroundColor(Color.rgb(242, 243, 245));
+        codeBtn.setTextColor(Color.rgb(60, 60, 60));
+        codeBtn.setVisibility(Button.GONE);
+        codeBtn.setOnClickListener(new android.view.View.OnClickListener() {
+            public void onClick(android.view.View v) {
+                if (codeView.getVisibility() == TextView.VISIBLE) {
+                    codeView.setVisibility(TextView.GONE);
+                    codeBtn.setText("شوف الكود اللي اتكتب");
+                } else {
+                    codeView.setText(lastCode);
+                    codeView.setVisibility(TextView.VISIBLE);
+                    codeBtn.setText("اخفي الكود");
+                }
+            }
+        });
+        root.addView(codeBtn);
+
+        codeView = new TextView(this);
+        codeView.setTextSize(10);
+        codeView.setTypeface(Typeface.MONOSPACE);
+        codeView.setTextColor(Color.rgb(40, 40, 40));
+        codeView.setBackgroundColor(Color.rgb(247, 247, 247));
+        codeView.setPadding(pad, pad, pad, pad);
+        codeView.setVisibility(TextView.GONE);
+        codeView.setTextIsSelectable(true);
+        root.addView(codeView);
+
         log = new TextView(this);
         log.setTextSize(11);
         log.setTypeface(Typeface.MONOSPACE);
         log.setTextColor(Color.rgb(120, 40, 40));
         log.setPadding(0, gap, 0, 0);
         root.addView(log);
+
+        prefs = getSharedPreferences("builder", MODE_PRIVATE);
+        if (!today().equals(prefs.getString("day", ""))) {
+            prefs.edit().putString("day", today()).putInt("count", 0).apply();
+        }
+        idea.setText(prefs.getString("last_idea", ""));
+        appName.setText(prefs.getString("last_name", ""));
+        updateQuota();
+    }
+
+    private String today() {
+        return new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+    }
+
+    private void bumpCount() {
+        if (!today().equals(prefs.getString("day", ""))) {
+            prefs.edit().putString("day", today()).putInt("count", 0).apply();
+        }
+        prefs.edit().putInt("count", prefs.getInt("count", 0) + 1).apply();
+        updateQuota();
+    }
+
+    private void updateQuota() {
+        final int used = prefs == null ? 0 : prefs.getInt("count", 0);
+        ui.post(new Runnable() { public void run() {
+            quotaView.setText("طلبات الموديل النهاردة: " + used + " من ٥٠٠");
+        } });
+    }
+
+    private void setBar(final int p) {
+        ui.post(new Runnable() { public void run() {
+            bar.setVisibility(ProgressBar.VISIBLE);
+            bar.setProgress(p);
+        } });
+    }
+
+    private void hideBar() {
+        ui.post(new Runnable() { public void run() { bar.setVisibility(ProgressBar.GONE); } });
     }
 
     private void openUrl() {
@@ -292,6 +388,16 @@ public class MainActivity extends Activity {
         setRetry(false);
         ui.post(new Runnable() { public void run() { link.setVisibility(TextView.GONE); } });
         setLog("");
+        buildStart = System.currentTimeMillis();
+        lastCode = "";
+        ui.post(new Runnable() { public void run() {
+            codeBtn.setVisibility(Button.GONE);
+            codeView.setVisibility(TextView.GONE);
+            codeBtn.setText("شوف الكود اللي اتكتب");
+        } });
+        setBar(8);
+        prefs.edit().putString("last_idea", text)
+                .putString("last_name", appName.getText().toString().trim()).apply();
 
         new Thread(new Runnable() {
             public void run() {
@@ -308,10 +414,13 @@ public class MainActivity extends Activity {
                         if (!code.contains("class MainActivity")) {
                             throw new Exception("الموديل رجع كود غير صالح");
                         }
+                        lastCode = code;
+                        setBar(30);
 
                         setStatus("ببني «" + builtName + "» على جيت هب...");
                         long baseline = latestRunId();
                         dispatch(builtName, code);
+                        setBar(45);
 
                         setStatus("جاري البناء...");
                         JSONObject run = waitForRun(baseline);
@@ -323,8 +432,10 @@ public class MainActivity extends Activity {
                             String url = "https://github.com/" + OWNER + "/" + REPO
                                     + "/releases/download/app-" + number + "/app-debug.apk";
                             lastErrorText = "";
+                            setBar(100);
                             setStatus("خلص. «" + builtName + "» اتبنى بنجاح.");
                             setLink(url);
+                            ui.post(new Runnable() { public void run() { codeBtn.setVisibility(Button.VISIBLE); } });
                             startInstall(url);
                             done = true;
                         } else {
@@ -335,12 +446,14 @@ public class MainActivity extends Activity {
                             } else {
                                 setStatus("البناء فشل مرتين. الخطأ تحت، وزر «حاول تاني» هيبعته للموديل تاني.");
                                 setRetry(true);
+                                hideBar();
                             }
                         }
                     } catch (Exception e) {
                         String m = e.getMessage();
                         setStatus("حصل خطأ: " + (m == null ? e.toString() : m));
                         setRetry(true);
+                        hideBar();
                         break;
                     }
                 }
@@ -359,6 +472,7 @@ public class MainActivity extends Activity {
                         setStatus("التطبيق جاهز. اكبس اللينك عشان تنزّله وتثبته.");
                         return;
                     }
+                    hideBar();
                     lastApkUri = saveApk(builtName + ".apk", data);
                     ui.post(new Runnable() { public void run() { installBtn.setVisibility(Button.VISIBLE); } });
                     if (getPackageManager().canRequestPackageInstalls()) {
@@ -500,6 +614,7 @@ public class MainActivity extends Activity {
         os.close();
 
         int code = c.getResponseCode();
+        if (code < 400) bumpCount();
         InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
         String text = readAll(in);
         if (code >= 400) {
@@ -580,7 +695,9 @@ public class MainActivity extends Activity {
                     return r;
                 }
             }
-            setStatus("جاري البناء... " + ((i + 1) * 6) + " ثانية");
+            long el = (System.currentTimeMillis() - buildStart) / 1000;
+            setStatus("جاري البناء... " + el + " ثانية");
+            setBar((int) Math.min(88, 45 + el));
         }
         throw new Exception("البناء خد وقت أطول من المتوقع");
     }
