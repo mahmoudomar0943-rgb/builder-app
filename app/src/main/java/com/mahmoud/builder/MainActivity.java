@@ -63,6 +63,7 @@ public class MainActivity extends Activity {
         + "- Arabic text in the UI is fine.\n"
         + "- If the app must remember something after it is closed (a count, a name, a list), use the class Store. It is already in the project and needs no setup: Store.putInt(\"count\", n) and Store.getInt(\"count\", 0); Store.putString(\"name\", s) and Store.getString(\"name\", \"\"); Store.putBool(\"on\", b) and Store.getBool(\"on\", false); Store.putList(\"items\", list) and Store.getList(\"items\") which returns a List<String>. Load the values in onCreate and save the value the moment it changes. Never use SharedPreferences, files or databases directly.\n"
         + "- Output ONLY the raw Java source. No markdown fences, no explanation, no text before or after.\n\n"
+        + "- Your answer must start with exactly one line in this form: ICON: <one emoji> <#RRGGBB colour> <two English words about the app>. Example: ICON: \ud83e\uddee #1E88E5 calculator math. Pick an emoji that still reads clearly when tiny, and a colour that suits it. Then write the Java code on the following lines.\n\n"
         + "The app should do this: ";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -81,6 +82,9 @@ public class MainActivity extends Activity {
     private TextView codeView;
     private TextView quotaView;
     private String lastCode = "";
+    private String iconEmoji = "";
+    private String iconColor = "";
+    private String iconWords = "";
     private long buildStart = 0;
     private SharedPreferences prefs;
     private String lastApkUrl = "";
@@ -411,7 +415,9 @@ public class MainActivity extends Activity {
                         if (!TextUtils.isEmpty(lastErrorText)) {
                             prompt = prompt + "\n\nThe previous attempt failed to compile. Fix this error:\n" + lastErrorText;
                         }
-                        String code = cleanCode(askGemini(prompt));
+                        String raw = askGemini(prompt);
+                        parseIconLine(raw, text);
+                        String code = cleanCode(raw);
                         if (!code.contains("class MainActivity")) {
                             throw new Exception("الموديل رجع كود غير صالح");
                         }
@@ -420,7 +426,7 @@ public class MainActivity extends Activity {
 
                         setStatus("ببني «" + builtName + "» على جيت هب...");
                         long baseline = latestRunId();
-                        dispatch(builtName, code);
+                        dispatch(builtName, code, iconEmoji, iconColor, iconWords);
                         setBar(45);
 
                         setStatus("جاري البناء...");
@@ -571,6 +577,50 @@ public class MainActivity extends Activity {
         ui.post(new Runnable() { public void run() { installBtn.setVisibility(Button.GONE); } });
     }
 
+    private void parseIconLine(String raw, String ideaText) {
+        iconEmoji = "";
+        iconColor = "";
+        iconWords = "";
+        int idx = raw == null ? -1 : raw.indexOf("ICON:");
+        if (idx >= 0) {
+            int end = raw.indexOf('\n', idx);
+            String line = end < 0 ? raw.substring(idx) : raw.substring(idx, end);
+            String[] parts = line.substring(5).trim().split("\\s+");
+            StringBuilder words = new StringBuilder();
+            for (int i = 0; i < parts.length; i++) {
+                String part = parts[i].trim();
+                if (part.length() == 0) continue;
+                if (part.startsWith("#") && part.length() == 7) {
+                    iconColor = part;
+                } else if (iconEmoji.length() == 0 && !part.startsWith("#")
+                        && Character.codePointAt(part, 0) > 0x2000) {
+                    iconEmoji = part;
+                } else if (part.matches("[A-Za-z][A-Za-z0-9\\-]{1,20}")) {
+                    if (words.length() > 0) words.append(' ');
+                    words.append(part.toLowerCase());
+                }
+            }
+            iconWords = words.toString();
+        }
+        if (iconWords.length() > 60) iconWords = iconWords.substring(0, 60).trim();
+        if (iconWords.length() == 0) iconWords = guessWords(ideaText);
+    }
+
+    private String guessWords(String idea) {
+        String t = idea == null ? "" : idea;
+        if (t.contains("بقشيش") || t.contains("فاتورة") || t.contains("حساب")) return "calculator";
+        if (t.contains("تسبيح") || t.contains("ذكر") || t.contains("عدّاد") || t.contains("عداد")) return "counter";
+        if (t.contains("مشتريات") || t.contains("سوبر") || t.contains("قائمة")) return "shopping list";
+        if (t.contains("ملاحظات") || t.contains("مفكرة") || t.contains("مذكرات")) return "notebook";
+        if (t.contains("مؤقت") || t.contains("منبه") || t.contains("وقت")) return "clock";
+        if (t.contains("لعبة") || t.contains("نقاط")) return "game";
+        if (t.contains("فلوس") || t.contains("ميزانية") || t.contains("مصروف")) return "money";
+        if (t.contains("وزن") || t.contains("رياضة") || t.contains("تمرين")) return "fitness";
+        if (t.contains("تاريخ") || t.contains("مواعيد") || t.contains("تقويم")) return "calendar";
+        if (t.contains("تحويل") || t.contains("وحدات") || t.contains("متر")) return "ruler";
+        return "";
+    }
+
     private String resolveName(String text) {
         String typed = appName.getText().toString().trim();
         if (typed.length() > 0) {
@@ -665,13 +715,16 @@ public class MainActivity extends Activity {
         return runs.getJSONObject(0).optLong("id", 0);
     }
 
-    private void dispatch(String title, String code) throws Exception {
+    private void dispatch(String title, String code, String emoji, String color, String words) throws Exception {
         HttpURLConnection c = gh("/repos/" + OWNER + "/" + REPO + "/actions/workflows/"
                 + WORKFLOW + "/dispatches");
         c.setRequestMethod("POST");
         c.setDoOutput(true);
         c.setRequestProperty("Content-Type", "application/json");
-        JSONObject inputs = new JSONObject().put("title", title).put("code", code);
+        JSONObject inputs = new JSONObject().put("title", title).put("code", code)
+                .put("emoji", emoji == null ? "" : emoji)
+                .put("color", color == null ? "" : color)
+                .put("keywords", words == null ? "" : words);
         JSONObject body = new JSONObject().put("ref", "main").put("inputs", inputs);
         OutputStream os = c.getOutputStream();
         os.write(body.toString().getBytes(StandardCharsets.UTF_8));
