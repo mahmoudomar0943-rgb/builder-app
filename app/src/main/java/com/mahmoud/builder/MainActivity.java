@@ -1,19 +1,24 @@
 package com.mahmoud.builder;
 
 import android.app.Activity;
+import android.content.ContentValues;
 import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.MediaStore;
+import android.provider.Settings;
 import android.text.InputType;
 import android.text.TextUtils;
 import android.text.method.LinkMovementMethod;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.widget.Button;
+import android.widget.HorizontalScrollView;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -23,6 +28,7 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
@@ -62,6 +68,8 @@ public class MainActivity extends Activity {
     private TextView link;
     private Button build;
     private Button retry;
+    private Button installBtn;
+    private Uri lastApkUri = null;
     private String lastApkUrl = "";
     private String lastErrorText = "";
     private int attempt = 0;
@@ -126,6 +134,52 @@ public class MainActivity extends Activity {
         np.topMargin = gap;
         root.addView(appName, np);
 
+        TextView ideasLabel = new TextView(this);
+        ideasLabel.setText("أفكار جاهزة، اكبس واحدة تتحط في الخانة:");
+        ideasLabel.setTextSize(13);
+        ideasLabel.setTextColor(Color.rgb(90, 90, 90));
+        ideasLabel.setPadding(0, gap, 0, (int) (4 * d));
+        root.addView(ideasLabel);
+
+        HorizontalScrollView ideasRow = new HorizontalScrollView(this);
+        ideasRow.setHorizontalScrollBarEnabled(false);
+        LinearLayout ideasInner = new LinearLayout(this);
+        ideasInner.setOrientation(LinearLayout.HORIZONTAL);
+        ideasRow.addView(ideasInner);
+        String[][] presets = new String[][] {
+                { "حاسبة بقشيش",
+                  "تطبيق يحسب البقشيش: خانة للفاتورة وزراير ١٠٪ و١٥٪ و٢٠٪ ويطلع مبلغ البقشيش والإجمالي" },
+                { "عدّاد تسبيح",
+                  "تطبيق عدّاد: رقم كبير في نص الشاشة، وزر كبير يزوّد الرقم، وزر يرجّعه صفر" },
+                { "محول وحدات",
+                  "تطبيق يحوّل المتر لكيلومتر وللسنتيمتر: خانة للرقم وزر يحسب ويطلع النتيجة في سطرين" },
+                { "عداد نقاط",
+                  "تطبيق عداد نقاط لفريقين: زرين يزوّدوا النقطة لفريق أ وفريق ب، وأزرار تصفير" }
+        };
+        for (int i = 0; i < presets.length; i++) {
+            final String presetName = presets[i][0];
+            final String presetIdea = presets[i][1];
+            Button chip = new Button(this);
+            chip.setText(presetName);
+            chip.setTextSize(13);
+            chip.setAllCaps(false);
+            chip.setBackgroundColor(Color.rgb(232, 240, 254));
+            chip.setTextColor(Color.rgb(26, 115, 232));
+            chip.setOnClickListener(new android.view.View.OnClickListener() {
+                public void onClick(android.view.View v) {
+                    idea.setText(presetIdea);
+                    appName.setText(presetName);
+                    status.setText("جاهز. اكبس «ابني».");
+                }
+            });
+            LinearLayout.LayoutParams cp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            cp.rightMargin = (int) (8 * d);
+            ideasInner.addView(chip, cp);
+        }
+        root.addView(ideasRow, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         build = new Button(this);
         build.setText("ابني");
         build.setTextSize(20);
@@ -161,6 +215,22 @@ public class MainActivity extends Activity {
             }
         });
         root.addView(link);
+
+        installBtn = new Button(this);
+        installBtn.setText("ثبّت التطبيق");
+        installBtn.setTextSize(18);
+        installBtn.setTextColor(Color.WHITE);
+        installBtn.setBackgroundColor(Color.rgb(15, 157, 88));
+        installBtn.setVisibility(Button.GONE);
+        installBtn.setOnClickListener(new android.view.View.OnClickListener() {
+            public void onClick(android.view.View v) {
+                fireInstall();
+            }
+        });
+        LinearLayout.LayoutParams ip = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, (int) (52 * d));
+        ip.topMargin = gap;
+        root.addView(installBtn, ip);
 
         retry = new Button(this);
         retry.setText("حاول تاني");
@@ -216,7 +286,8 @@ public class MainActivity extends Activity {
             return;
         }
         builtName = resolveName(text);
-        attempt = attempt + 1;
+        lastApkUri = null;
+        hideInstall();
         build.setEnabled(false);
         setRetry(false);
         ui.post(new Runnable() { public void run() { link.setVisibility(TextView.GONE); } });
@@ -224,48 +295,165 @@ public class MainActivity extends Activity {
 
         new Thread(new Runnable() {
             public void run() {
-                try {
-                    setStatus("بجهز الكود... (محاولة " + attempt + ")");
-                    String prompt = RULES + text;
-                    if (!TextUtils.isEmpty(lastErrorText)) {
-                        prompt = prompt + "\n\nThe previous attempt failed to compile. Fix this error:\n" + lastErrorText;
-                    }
-                    String code = cleanCode(askGemini(prompt));
-                    if (!code.contains("class MainActivity")) {
-                        throw new Exception("الموديل رجع كود غير صالح");
-                    }
+                boolean done = false;
+                for (int tries = 1; tries <= 2 && !done; tries++) {
+                    try {
+                        attempt = attempt + 1;
+                        setStatus("بجهز الكود... (محاولة " + attempt + ")");
+                        String prompt = RULES + text;
+                        if (!TextUtils.isEmpty(lastErrorText)) {
+                            prompt = prompt + "\n\nThe previous attempt failed to compile. Fix this error:\n" + lastErrorText;
+                        }
+                        String code = cleanCode(askGemini(prompt));
+                        if (!code.contains("class MainActivity")) {
+                            throw new Exception("الموديل رجع كود غير صالح");
+                        }
 
-                    setStatus("ببني «" + builtName + "» على جيت هب...");
-                    long baseline = latestRunId();
-                    dispatch(builtName, code);
+                        setStatus("ببني «" + builtName + "» على جيت هب...");
+                        long baseline = latestRunId();
+                        dispatch(builtName, code);
 
-                    setStatus("جاري البناء...");
-                    JSONObject run = waitForRun(baseline);
-                    String conclusion = run.optString("conclusion", "");
-                    int number = run.optInt("run_number", 0);
-                    long runId = run.optLong("id", 0);
+                        setStatus("جاري البناء...");
+                        JSONObject run = waitForRun(baseline);
+                        String conclusion = run.optString("conclusion", "");
+                        int number = run.optInt("run_number", 0);
+                        long runId = run.optLong("id", 0);
 
-                    if ("success".equals(conclusion)) {
-                        String url = "https://github.com/" + OWNER + "/" + REPO
-                                + "/releases/download/app-" + number + "/app-debug.apk";
-                        lastErrorText = "";
-                        setStatus("خلص. «" + builtName + "» اتبنى بنجاح، وهتلاقيه جنب البرنامج ده في شاشة التطبيقات.");
-                        setLink(url);
-                    } else {
-                        lastErrorText = fetchLog(runId);
-                        setStatus("البناء فشل. الخطأ تحت، وزر حاول تاني هيبعته للموديل تاني.");
-                        setLog(lastErrorText);
+                        if ("success".equals(conclusion)) {
+                            String url = "https://github.com/" + OWNER + "/" + REPO
+                                    + "/releases/download/app-" + number + "/app-debug.apk";
+                            lastErrorText = "";
+                            setStatus("خلص. «" + builtName + "» اتبنى بنجاح.");
+                            setLink(url);
+                            startInstall(url);
+                            done = true;
+                        } else {
+                            lastErrorText = fetchLog(runId);
+                            setLog(lastErrorText);
+                            if (tries == 1) {
+                                setStatus("الكود فيه مشكلة، بصلحها وأعيد البناء لوحدي...");
+                            } else {
+                                setStatus("البناء فشل مرتين. الخطأ تحت، وزر «حاول تاني» هيبعته للموديل تاني.");
+                                setRetry(true);
+                            }
+                        }
+                    } catch (Exception e) {
+                        String m = e.getMessage();
+                        setStatus("حصل خطأ: " + (m == null ? e.toString() : m));
                         setRetry(true);
+                        break;
+                    }
+                }
+                ui.post(new Runnable() { public void run() { build.setEnabled(true); } });
+            }
+        }).start();
+    }
+
+    private void startInstall(final String url) {
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    setStatus("بنزّل «" + builtName + "» على التليفون...");
+                    byte[] data = httpGetBytes(url);
+                    if (Build.VERSION.SDK_INT < 29) {
+                        setStatus("التطبيق جاهز. اكبس اللينك عشان تنزّله وتثبته.");
+                        return;
+                    }
+                    lastApkUri = saveApk(builtName + ".apk", data);
+                    ui.post(new Runnable() { public void run() { installBtn.setVisibility(Button.VISIBLE); } });
+                    if (getPackageManager().canRequestPackageInstalls()) {
+                        setStatus("نزّل. اكبس الزر الأخضر عشان تفتح شاشة التثبيت.");
+                        fireInstall();
+                    } else {
+                        setStatus("محتاج تسمح للباني بتثبيت التطبيقات مرة واحدة. هفتحلك الإعدادات، فعّل الخيار وارجع اكبس الزر الأخضر.");
+                        openInstallSettings();
                     }
                 } catch (Exception e) {
-                    String m = e.getMessage();
-                    setStatus("حصل خطأ: " + (m == null ? e.toString() : m));
-                    setRetry(true);
-                } finally {
-                    ui.post(new Runnable() { public void run() { build.setEnabled(true); } });
+                    setStatus("التطبيق اتبنى، بس التنزيل التلقائي فشل. اكبس اللينك اللي فوق.");
                 }
             }
         }).start();
+    }
+
+    private byte[] httpGetBytes(String url) throws Exception {
+        Exception last = null;
+        for (int i = 0; i < 3; i++) {
+            try {
+                return httpGetBytesOnce(url);
+            } catch (Exception e) {
+                last = e;
+                Thread.sleep(4000);
+            }
+        }
+        throw last == null ? new Exception("download failed") : last;
+    }
+
+    private byte[] httpGetBytesOnce(String url) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(30000);
+        c.setReadTimeout(120000);
+        c.setInstanceFollowRedirects(true);
+        c.setRequestProperty("User-Agent", "builder-app");
+        int code = c.getResponseCode();
+        if (code >= 400) throw new Exception("download " + code);
+        InputStream in = c.getInputStream();
+        ByteArrayOutputStream bos = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) bos.write(buf, 0, n);
+        in.close();
+        return bos.toByteArray();
+    }
+
+    private Uri saveApk(String fileName, byte[] data) throws Exception {
+        ContentValues cv = new ContentValues();
+        cv.put(MediaStore.Downloads.DISPLAY_NAME, fileName);
+        cv.put(MediaStore.Downloads.MIME_TYPE, "application/vnd.android.package-archive");
+        cv.put(MediaStore.Downloads.IS_PENDING, 1);
+        Uri item = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cv);
+        if (item == null) throw new Exception("مش قادر أحفظ الملف");
+        OutputStream os = getContentResolver().openOutputStream(item);
+        os.write(data);
+        os.close();
+        ContentValues ready = new ContentValues();
+        ready.put(MediaStore.Downloads.IS_PENDING, 0);
+        getContentResolver().update(item, ready, null, null);
+        return item;
+    }
+
+    private void fireInstall() {
+        if (lastApkUri == null) return;
+        ui.post(new Runnable() { public void run() {
+            Intent i = new Intent(Intent.ACTION_VIEW);
+            i.setDataAndType(lastApkUri, "application/vnd.android.package-archive");
+            i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
+            try {
+                startActivity(i);
+            } catch (Exception e) {
+                setStatus("مش قادر أفتح شاشة التثبيت. اكبس اللينك اللي فوق.");
+            }
+        } });
+    }
+
+    private void openInstallSettings() {
+        ui.post(new Runnable() { public void run() {
+            try {
+                Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES);
+                i.setData(Uri.parse("package:" + getPackageName()));
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(i);
+            } catch (Exception e) {
+                try {
+                    startActivity(new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES));
+                } catch (Exception e2) {
+                    setStatus("افتح الإعدادات، التطبيقات، الباني، واسمح بتثبيت التطبيقات.");
+                }
+            }
+        } });
+    }
+
+    private void hideInstall() {
+        ui.post(new Runnable() { public void run() { installBtn.setVisibility(Button.GONE); } });
     }
 
     private String resolveName(String text) {
