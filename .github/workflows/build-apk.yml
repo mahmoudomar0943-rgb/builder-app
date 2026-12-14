@@ -312,7 +312,9 @@ jobs:
           import io
           import json
           import os
+          import re
           import sys
+          import time
           import urllib.parse
           import urllib.request
 
@@ -324,6 +326,130 @@ jobs:
                  "monk", "worker", "army", "soldier", "crowd", "hand", "logo", "brand", "nike",
                  "apple", "google", "microsoft", "adidas", "coca", "politic", "weapon", "gun",
                  "tattoo", "nude", "sexy", "flag", "sickle", "hammer and")
+          STOP = {"app", "apps", "the", "a", "an", "for", "my", "with", "and", "of", "to", "in",
+                  "on", "simple", "small", "new", "best", "free", "mobile", "android"}
+          SYN = {
+              "calculator": ["calculate", "mathematics", "numbers"],
+              "notes": ["note", "notebook", "notepad"],
+              "note": ["notebook", "notepad"],
+              "todo": ["checklist", "list", "task"],
+              "tasks": ["checklist", "task", "list"],
+              "timer": ["stopwatch", "clock", "alarm"],
+              "stopwatch": ["timer", "clock"],
+              "clock": ["alarm", "watch"],
+              "alarm": ["clock", "timer"],
+              "shopping": ["shopping cart", "basket", "store"],
+              "shop": ["store", "cart", "basket"],
+              "cart": ["shopping cart", "basket"],
+              "budget": ["wallet", "savings", "money"],
+              "money": ["wallet", "coins", "cash"],
+              "expenses": ["receipt", "wallet", "money"],
+              "fitness": ["dumbbell", "gym", "workout"],
+              "workout": ["dumbbell", "gym", "fitness"],
+              "gym": ["dumbbell", "fitness"],
+              "diet": ["salad", "food", "apple"],
+              "recipes": ["cooking", "kitchen", "food"],
+              "recipe": ["cooking", "kitchen", "food"],
+              "food": ["cooking", "kitchen", "meal"],
+              "water": ["water drop", "glass of water", "drink"],
+              "prayer": ["mosque", "prayer", "islam"],
+              "quran": ["book", "mosque", "quran"],
+              "habits": ["checklist", "calendar", "target"],
+              "habit": ["checklist", "calendar", "target"],
+              "calendar": ["calendar", "planner", "schedule"],
+              "planner": ["calendar", "notebook", "schedule"],
+              "diary": ["notebook", "journal", "book"],
+              "journal": ["notebook", "diary", "book"],
+              "weather": ["cloud", "sun", "weather"],
+              "music": ["music note", "headphones", "guitar"],
+              "songs": ["music note", "headphones", "guitar"],
+              "game": ["game controller", "joystick", "dice"],
+              "games": ["game controller", "joystick", "dice"],
+              "quiz": ["question", "brain", "checklist"],
+              "learn": ["book", "school", "graduation"],
+              "study": ["book", "school", "notebook"],
+              "school": ["school", "graduation cap", "book"],
+              "kids": ["teddy bear", "blocks"],
+              "stories": ["book", "storytelling", "fairy tale"],
+              "story": ["book", "fairy tale"],
+              "cartoon": ["cartoon", "drawing", "animation"],
+              "photo": ["camera", "photograph"],
+              "camera": ["camera", "photograph"],
+              "video": ["video camera", "film", "movie"],
+              "movies": ["film", "cinema", "movie"],
+              "translate": ["translation", "language", "dictionary"],
+              "language": ["translation", "dictionary", "speech"],
+              "dictionary": ["book", "dictionary", "translation"],
+              "flashcards": ["cards", "notebook", "brain"],
+              "passwords": ["key", "lock", "shield"],
+              "password": ["key", "lock", "shield"],
+              "vpn": ["shield", "lock", "network"],
+              "files": ["folder", "document"],
+              "documents": ["document", "folder", "paper"],
+              "scanner": ["scanner", "document", "camera"],
+              "pdf": ["document", "paper"],
+              "invoices": ["receipt", "invoice", "document"],
+              "invoice": ["receipt", "invoice", "document"],
+              "crypto": ["bitcoin", "coin", "chart"],
+              "stocks": ["chart", "graph", "trending"],
+              "charts": ["chart", "graph", "statistics"],
+              "sleep": ["moon", "bed", "sleep"],
+              "meditation": ["meditation", "lotus", "yoga"],
+              "yoga": ["yoga", "meditation", "lotus"],
+              "water tracker": ["water drop", "glass of water"],
+              "contacts": ["contacts", "address book", "phone book"],
+              "messages": ["chat", "speech bubble", "message"],
+              "chat": ["chat", "speech bubble", "message"],
+              "email": ["envelope", "mail"],
+              "mail": ["envelope", "mail"],
+              "news": ["newspaper", "news"],
+              "radio": ["radio", "microphone", "broadcast"],
+              "podcast": ["microphone", "radio", "headphones"],
+              "voice": ["microphone", "sound wave"],
+              "record": ["microphone", "record"],
+              "map": ["map", "location pin", "compass"],
+              "travel": ["airplane", "globe", "suitcase"],
+              "trip": ["suitcase", "airplane", "map"],
+              "car": ["car", "automobile"],
+              "parking": ["parking", "car"],
+              "fuel": ["fuel", "gas station"],
+              "delivery": ["delivery truck", "package", "box"],
+              "orders": ["package", "box", "receipt"],
+              "store": ["store", "shop", "shopping"],
+              "sales": ["discount", "price tag", "sale"],
+              "price": ["price tag", "tag", "money"],
+              "qr": ["qr code", "barcode"],
+              "barcode": ["barcode", "qr code"],
+              "calculator app": ["calculator", "math"],
+              "prayer times": ["mosque", "prayer"],
+              "kids stories": ["storybook", "book", "fairy tale"],
+              "calculator": ["calculate", "math"],
+              "workout": ["fitness center", "directions run"],
+              "exercise": ["fitness center"],
+              "stories": ["auto stories", "menu book", "book"],
+              "story": ["auto stories", "menu book"],
+              "quran": ["menu book", "book"],
+              "flashcards": ["style", "quiz", "school"],
+              "meditation": ["self improvement", "spa"],
+              "sleep": ["bedtime", "nightlight", "bed"],
+              "game": ["gamepad", "casino", "sports esports"],
+              "games": ["gamepad", "casino", "sports esports"],
+              "dice": ["casino", "gamepad"],
+              "photo": ["photo library", "camera alt", "photo camera"],
+              "gallery": ["photo library", "collections"],
+              "invoice": ["receipt long", "receipt"],
+              "shopping": ["shopping cart", "shopping basket"],
+              "budget": ["savings", "account balance wallet", "payments"],
+              "fitness": ["fitness center", "directions run"],
+              "water": ["water drop", "local drink"],
+              "prayer": ["mosque"],
+              "notes": ["notes", "edit note", "sticky note 2"],
+              "contacts": ["contacts", "import contacts"],
+          }
+          MS_FONT_URL = ("https://raw.githubusercontent.com/google/material-design-icons/master/"
+                         "font/MaterialIcons-Regular.ttf")
+          MS_CP_URL = ("https://raw.githubusercontent.com/google/material-design-icons/master/"
+                       "font/MaterialIcons-Regular.codepoints")
 
 
           def http_json(url, timeout):
@@ -332,7 +458,7 @@ jobs:
                   return json.load(r)
 
 
-          def http_bytes(url, timeout, cap=6000000):
+          def http_bytes(url, timeout, cap=8000000):
               req = urllib.request.Request(url, headers={"User-Agent": "builder-app/1.0"})
               with urllib.request.urlopen(req, timeout=timeout) as r:
                   return r.read(cap)
@@ -348,10 +474,43 @@ jobs:
               return " ".join(out)
 
 
-          def search(term):
-              params = {"q": term, "license": "cc0,pdm", "category": "illustration", "page_size": 20}
-              url = "https://api.openverse.org/v1/images/?" + urllib.parse.urlencode(params)
-              return http_json(url, 8)
+          def words_of(keywords):
+              out = []
+              for w in re.split(r"[^a-z0-9]+", (keywords or "").lower()):
+                  if len(w) >= 3 and w not in STOP and w not in out:
+                      out.append(w)
+              return out
+
+
+          def build_queries(keywords):
+              """Several search phrasings, best first, so one dry query does not end the search."""
+              kw = " ".join((keywords or "").lower().split())
+              out = []
+
+              def add(q):
+                  q = " ".join(q.split())
+                  if q and len(q) >= 3 and q not in out:
+                      out.append(q)
+
+              add(kw)
+              ws = words_of(keywords)
+              add(" ".join(ws[:2]))
+              for w in ws:
+                  add(w)
+              for w in ws:
+                  for s in SYN.get(w, [])[:2]:
+                      add(s)
+              if len(ws) >= 2:
+                  for w in ws:
+                      for s in SYN.get(w, [])[:1]:
+                          add(w + " " + s)
+              return out[:10]
+
+
+          def has_alpha(im):
+              a = im.split()[3]
+              hist = a.histogram()
+              return sum(hist[:250]) > 0.05 * (im.size[0] * im.size[1])
 
 
           def strip_white(im, tol=38):
@@ -361,7 +520,9 @@ jobs:
               if w * h > 4000000:
                   return im
               tmp = rgb.copy()
-              for c in [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1)]:
+              pts = [(0, 0), (w - 1, 0), (0, h - 1), (w - 1, h - 1),
+                     (w // 2, 0), (w // 2, h - 1), (0, h // 2), (w - 1, h // 2)]
+              for c in pts:
                   try:
                       ImageDraw.floodfill(tmp, c, (255, 0, 255), thresh=tol)
                   except Exception:
@@ -393,50 +554,221 @@ jobs:
               return top4, big
 
 
-          def pick_image(keywords):
-              try:
-                  data = search(keywords)
-              except Exception as e:
-                  sys.stderr.write("search failed: %s\n" % e)
-                  return None, None, None
-              for it in data.get("results", []):
-                  title = it.get("title") or ""
-                  blob = (title + " " + tags_of(it)).lower()
-                  if any(w in blob for w in BAD):
+          def assess(im):
+              """Return (glyph, top4, big, score) for a usable illustration, else (None, reason)."""
+              if im is None:
+                  return None, "download"
+              w, h = im.size
+              if w < 200 or h < 200:
+                  return None, "small %dx%d" % (w, h)
+              if not (0.55 <= w / float(h) <= 1.8):
+                  return None, "aspect %.2f" % (w / float(h))
+              best = None
+              alpha = has_alpha(im)
+              tries = [None] if alpha else [34, 60]
+              for tol in tries:
+                  cut = trim(im) if alpha else trim(strip_white(im, tol))
+                  cw, ch = cut.size
+                  if cw < 80 or ch < 80:
                       continue
-                  w = it.get("width") or 0
-                  h = it.get("height") or 0
-                  if w < 300 or h < 300:
-                      continue
-                  if h and (w / float(h) < 0.6 or w / float(h) > 1.67):
-                      continue
-                  img = None
-                  for key in ("thumbnail", "url"):
-                      u = it.get(key)
-                      if not u:
-                          continue
-                      try:
-                          img = Image.open(io.BytesIO(http_bytes(u, 10))).convert("RGBA")
-                          break
-                      except Exception as e:
-                          sys.stderr.write("download failed (%s): %s\n" % (key, e))
-                          img = None
-                  if img is None:
-                      continue
-                  before = img.size[0] * img.size[1]
-                  cut = trim(strip_white(img))
-                  after = cut.size[0] * cut.size[1]
-                  if before and after > before * 0.92:
-                      sys.stderr.write("rejected %r: no clean background\n" % title)
-                      continue
-                  if cut.size[0] < 80 or cut.size[1] < 80:
+                  frac = (cw * ch) / float(w * h)
+                  if frac > 0.96:
                       continue
                   top4, big = art_score(cut)
-                  if top4 < 0.68 or big > 4:
-                      sys.stderr.write("rejected %r: photographic or patterned (top4=%.2f big=%d)\n" % (title, top4, big))
+                  if top4 < 0.62 or big > 6:
                       continue
-                  return cut, it, title
-              return None, None, None
+                  score = top4 - 0.03 * big + 0.25 * min(frac, 0.8)
+                  if best is None or score > best[3]:
+                      best = (cut, top4, big, score)
+              if best is None:
+                  return None, "photographic or patterned"
+              return best
+
+
+          def openverse(term, page_size=50, category=None, deadline=None):
+              params = {"q": term, "license": "cc0,pdm", "page_size": page_size}
+              if category:
+                  params["category"] = category
+              url = "https://api.openverse.org/v1/images/?" + urllib.parse.urlencode(params)
+              try:
+                  return http_json(url, 8).get("results", [])
+              except Exception as e:
+                  sys.stderr.write("search failed (%s): %s\n" % (term, e))
+                  return []
+
+
+          def commons(term, limit=20, deadline=None):
+              """Wikimedia Commons search, kept to public-domain / CC0 files only."""
+              params = {"action": "query", "format": "json", "generator": "search",
+                        "gsrsearch": term + " filetype:bitmap|drawing", "gsrnamespace": "6",
+                        "gsrlimit": str(limit), "prop": "imageinfo",
+                        "iiprop": "url|extmetadata|size", "iiurlwidth": "800"}
+              url = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode(params)
+              try:
+                  data = http_json(url, 10)
+              except Exception as e:
+                  sys.stderr.write("commons failed (%s): %s\n" % (term, e))
+                  return []
+              out = []
+              for page in ((data.get("query") or {}).get("pages") or {}).values():
+                  info = (page.get("imageinfo") or [{}])[0]
+                  meta = info.get("extmetadata") or {}
+                  lic = (meta.get("LicenseShortName") or {}).get("value") or ""
+                  low = lic.lower()
+                  if not ("cc0" in low or "public domain" in low or low.startswith("pd")):
+                      continue
+                  u = info.get("thumburl") or info.get("url")
+                  if not u:
+                      continue
+                  out.append({"id": "commons:" + page.get("title", ""),
+                              "title": (page.get("title") or "").replace("File:", ""),
+                              "thumbnail": u, "url": u,
+                              "width": info.get("thumbwidth") or info.get("width") or 0,
+                              "height": info.get("thumbheight") or info.get("height") or 0,
+                              "license": lic, "creator": (meta.get("Artist") or {}).get("value", "")[:60]})
+              return out
+
+
+          def find_image(keywords, deadline, want=3, max_tries=26):
+              """Search several phrasings, keep the best-scoring clean illustrations."""
+              pool = []
+              tries = 0
+              for term in build_queries(keywords):
+                  if time.monotonic() > deadline or tries >= max_tries:
+                      break
+                  seen = set()
+                  sources = [("openverse-any", lambda t: openverse(t, 50, None, deadline)),
+                             ("commons", lambda t: commons(t, 20, deadline)),
+                             ("openverse-illustration", lambda t: openverse(t, 30, "illustration", deadline))]
+                  for label, fetch in sources:
+                      if time.monotonic() > deadline or tries >= max_tries:
+                          break
+                      results = fetch(term)
+                      if not results:
+                          continue
+                      print("SEARCH=%r src=%s results=%d" % (term, label, len(results)))
+                      for it in results:
+                          if time.monotonic() > deadline or tries >= max_tries:
+                              break
+                          ident = it.get("id")
+                          if ident in seen:
+                              continue
+                          seen.add(ident)
+                          title = it.get("title") or ""
+                          blob = (title + " " + tags_of(it)).lower()
+                          if any(b in blob for b in BAD):
+                              continue
+                          w = it.get("width") or 0
+                          h = it.get("height") or 0
+                          if w < 300 or h < 300:
+                              continue
+                          if h and not (0.55 <= w / float(h) <= 1.8):
+                              continue
+                          tries += 1
+                          img = None
+                          for key in ("thumbnail", "url"):
+                              u = it.get(key)
+                              if not u:
+                                  continue
+                              try:
+                                  img = Image.open(io.BytesIO(http_bytes(u, 10))).convert("RGBA")
+                                  img.load()
+                                  break
+                              except Exception as e:
+                                  sys.stderr.write("download failed (%s): %s\n" % (key, e))
+                                  img = None
+                          got, info = assess(img)
+                          if got is None:
+                              sys.stderr.write("rejected %r: %s\n" % (title, info))
+                              continue
+                          pool.append((got[3], got[0], it, title))
+                          print("ACCEPT=%r score=%.3f top4=%.2f big=%d q=%r"
+                                % (title, got[3], got[1], got[2], term))
+                      if len(pool) >= want:
+                          break
+                  if len(pool) >= want:
+                      break
+              if not pool:
+                  return None, None, None
+              pool.sort(key=lambda x: x[0], reverse=True)
+              _, glyph, it, title = pool[0]
+              return glyph, it, title
+
+
+          def material_font(tmpdir="/tmp"):
+              ttf = os.path.join(tmpdir, "MaterialIcons-Regular.ttf")
+              cps = os.path.join(tmpdir, "MaterialIcons-Regular.codepoints")
+              try:
+                  if not os.path.exists(ttf) or os.path.getsize(ttf) < 100000:
+                      open(ttf, "wb").write(http_bytes(MS_FONT_URL, 40))
+                  if not os.path.exists(cps) or os.path.getsize(cps) < 10000:
+                      open(cps, "wb").write(http_bytes(MS_CP_URL, 20))
+              except Exception as e:
+                  sys.stderr.write("icon font download failed: %s\n" % e)
+                  return None, {}
+              names = {}
+              try:
+                  with open(cps, encoding="utf-8") as f:
+                      for line in f:
+                          parts = line.split()
+                          if len(parts) == 2:
+                              names[parts[0]] = int(parts[1], 16)
+              except Exception as e:
+                  sys.stderr.write("codepoints read failed: %s\n" % e)
+              return ttf, names
+
+
+          def pick_material(keywords):
+              """Map the app's words onto a Material icon name."""
+              ttf, names = material_font()
+              if not ttf or not names:
+                  return None, None
+              ws = words_of(keywords)
+              cands = []
+              for order, w in enumerate(ws):
+                  cands.append((order, w))
+                  for s in SYN.get(w, []):
+                      cands.append((order, s))
+              ranked = []
+              for order, c in cands:
+                  c = c.strip().lower()
+                  if not c:
+                      continue
+                  for name in names:
+                      base = name.replace("_", " ")
+                      flat = base.replace(" ", "")
+                      score = None
+                      if base == c:
+                          score = 100
+                      elif flat == c:
+                          score = 96
+                      elif base.startswith(c) or base.endswith(" " + c):
+                          score = 84
+                      elif c in base.split():
+                          score = 74
+                      elif len(c) >= 5 and (flat.startswith(c[:5]) or c.startswith(flat[:5])) \
+                              and abs(len(flat) - len(c)) <= 3:
+                          score = 88
+                      elif len(c) >= 6 and (c[:6] in flat or flat[:6] in c):
+                          score = 40
+                      if score is not None:
+                          ranked.append((score - 4 * order, name))
+              if not ranked:
+                  return None, None
+              ranked.sort(reverse=True)
+              name = ranked[0][1]
+              try:
+                  font = ImageFont.truetype(ttf, 512)
+                  canvas = Image.new("RGBA", (640, 640), (0, 0, 0, 0))
+                  ImageDraw.Draw(canvas).text((64, 64), chr(names[name]), font=font,
+                                              fill=(255, 255, 255, 255))
+                  box = canvas.getbbox()
+                  if not box:
+                      return None, None
+                  return canvas.crop(box), name
+              except Exception as e:
+                  sys.stderr.write("icon font render failed: %s\n" % e)
+                  return None, None
 
 
           def base_colour(name, colour):
@@ -568,9 +900,12 @@ jobs:
               ap.add_argument("--cover", type=float, default=0.66)
               ap.add_argument("--image-file", default="")
               ap.add_argument("--image-id", default="")
+              ap.add_argument("--seconds", type=float, default=75.0)
+              ap.add_argument("--no-image-search", action="store_true")
               a = ap.parse_args()
               global COVER
               COVER = a.cover
+              deadline = time.monotonic() + max(10.0, a.seconds)
               name = open(a.name_file, encoding="utf-8").read().strip() or "App"
               base = base_colour(name, a.color)
 
@@ -590,7 +925,7 @@ jobs:
                   cut = trim(strip_white(img))
                   top4, big = art_score(cut)
                   print("IMAGE=file %s top4=%.2f big=%d size=%s" % (os.path.basename(a.image_file), top4, big, cut.size))
-                  if top4 < 0.68 or min(cut.size) < 80:
+                  if top4 < 0.62 or min(cut.size) < 80:
                       print("ICON=image rejected")
                       return 1
 
@@ -600,17 +935,28 @@ jobs:
                   write_all(render, a.resdir, a.store_out)
                   return 0
 
-              if a.keywords.strip():
-                  glyph, it, title = pick_image(a.keywords.strip())
+              if a.keywords.strip() and not a.no_image_search:
+                  glyph, it, title = find_image(a.keywords.strip(), deadline)
                   if glyph is not None:
                       def render(px, g=glyph, b=base):
                           S = px * 4
-                          out = place(g, S, b, coverage=COVER)
-                          return out.resize((px, px), Image.LANCZOS)
+                          return place(g, S, b, coverage=COVER).resize((px, px), Image.LANCZOS)
                       write_all(render, a.resdir, a.store_out)
                       print("ICON=image %r license=%s creator=%s" % (title, it.get("license"), it.get("creator")))
                       return 0
                   print("ICON=image none")
+
+              symbol_terms = a.keywords.strip() or ("build tools" if a.image_id else "")
+              if symbol_terms:
+                  glyph, icon_name = pick_material(symbol_terms)
+                  if glyph is not None:
+                      def render(px, g=glyph, b=base):
+                          S = px * 4
+                          return place(g, S, b, coverage=0.44, shadow=True).resize((px, px), Image.LANCZOS)
+                      write_all(render, a.resdir, a.store_out)
+                      print("ICON=symbol %r" % icon_name)
+                      return 0
+                  print("ICON=symbol none")
 
               if a.emoji.strip():
                   g = emoji_glyph(a.emoji.strip())
@@ -644,7 +990,7 @@ jobs:
           if python3 -c "import PIL" > /dev/null 2>&1; then
             IMGID=""
             if [ "$APPID" = "com.mahmoud.builder" ]; then IMGID="72f6439b-e158-440f-96e9-8eb22a514f08"; fi
-            if timeout 110 python3 tools/icon.py --name-file /tmp/appname.txt --emoji "${EMOJI:-}" --color "${COLOR:-}" --keywords "${KEYWORDS:-}" --image-id "$IMGID" --resdir app/src/main/res --store-out /tmp/icon-512.png; then
+            if timeout 110 python3 tools/icon.py --name-file /tmp/appname.txt --emoji "${EMOJI:-}" --color "${COLOR:-}" --keywords "${KEYWORDS:-}" --image-id "$IMGID" --seconds 70 --resdir app/src/main/res --store-out /tmp/icon-512.png; then
               OK=1
             fi
           else
