@@ -446,10 +446,14 @@ jobs:
               "notes": ["notes", "edit note", "sticky note 2"],
               "contacts": ["contacts", "import contacts"],
           }
-          MS_FONT_URL = ("https://raw.githubusercontent.com/google/material-design-icons/master/"
-                         "font/MaterialIcons-Regular.ttf")
-          MS_CP_URL = ("https://raw.githubusercontent.com/google/material-design-icons/master/"
-                       "font/MaterialIcons-Regular.codepoints")
+          MS_FONT_URLS = [
+              "https://raw.githubusercontent.com/google/material-design-icons/master/font/MaterialIcons-Regular.ttf",
+              "https://cdn.jsdelivr.net/gh/google/material-design-icons@master/font/MaterialIcons-Regular.ttf",
+          ]
+          MS_CP_URLS = [
+              "https://raw.githubusercontent.com/google/material-design-icons/master/font/MaterialIcons-Regular.codepoints",
+              "https://cdn.jsdelivr.net/gh/google/material-design-icons@master/font/MaterialIcons-Regular.codepoints",
+          ]
 
 
           def http_json(url, timeout):
@@ -698,13 +702,25 @@ jobs:
           def material_font(tmpdir="/tmp"):
               ttf = os.path.join(tmpdir, "MaterialIcons-Regular.ttf")
               cps = os.path.join(tmpdir, "MaterialIcons-Regular.codepoints")
-              try:
-                  if not os.path.exists(ttf) or os.path.getsize(ttf) < 100000:
-                      open(ttf, "wb").write(http_bytes(MS_FONT_URL, 40))
-                  if not os.path.exists(cps) or os.path.getsize(cps) < 10000:
-                      open(cps, "wb").write(http_bytes(MS_CP_URL, 20))
-              except Exception as e:
-                  sys.stderr.write("icon font download failed: %s\n" % e)
+              for url in MS_FONT_URLS:
+                  try:
+                      if os.path.exists(ttf) and os.path.getsize(ttf) > 100000:
+                          break
+                      open(ttf, "wb").write(http_bytes(url, 40))
+                      if os.path.getsize(ttf) > 100000:
+                          break
+                  except Exception as e:
+                      sys.stderr.write("icon font download failed (%s): %s\n" % (url, e))
+              for url in MS_CP_URLS:
+                  try:
+                      if os.path.exists(cps) and os.path.getsize(cps) > 10000:
+                          break
+                      open(cps, "wb").write(http_bytes(url, 20))
+                      if os.path.getsize(cps) > 10000:
+                          break
+                  except Exception as e:
+                      sys.stderr.write("codepoints download failed (%s): %s\n" % (url, e))
+              if not (os.path.exists(ttf) and os.path.getsize(ttf) > 100000):
                   return None, {}
               names = {}
               try:
@@ -860,20 +876,36 @@ jobs:
                           break
               if not glyph:
                   glyph = "?"
+              fonts = []
               for fp in ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-                         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"):
+                         "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                         "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+                         "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf"):
                   if os.path.exists(fp):
-                      try:
-                          font = ImageFont.truetype(fp, int(S * 0.54))
-                          layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
-                          d = ImageDraw.Draw(layer)
-                          box = d.textbbox((0, 0), glyph, font=font)
-                          d.text(((S - (box[2] - box[0])) / 2.0 - box[0],
-                                  (S - (box[3] - box[1])) / 2.0 - box[1]),
-                                 glyph, font=font, fill=(255, 255, 255, 255))
-                          return layer
-                      except Exception as e:
-                          sys.stderr.write("letter render failed: %s\n" % e)
+                      fonts.append(fp)
+              for fp in fonts:
+                  try:
+                      font = ImageFont.truetype(fp, int(S * 0.54))
+                      layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+                      d = ImageDraw.Draw(layer)
+                      box = d.textbbox((0, 0), glyph, font=font)
+                      d.text(((S - (box[2] - box[0])) / 2.0 - box[0],
+                              (S - (box[3] - box[1])) / 2.0 - box[1]),
+                             glyph, font=font, fill=(255, 255, 255, 255))
+                      return layer
+                  except Exception as e:
+                      sys.stderr.write("letter render failed (%s): %s\n" % (fp, e))
+              try:
+                  font = ImageFont.load_default(size=int(S * 0.54))
+                  layer = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+                  d = ImageDraw.Draw(layer)
+                  box = d.textbbox((0, 0), glyph, font=font)
+                  d.text(((S - (box[2] - box[0])) / 2.0 - box[0],
+                          (S - (box[3] - box[1])) / 2.0 - box[1]),
+                         glyph, font=font, fill=(255, 255, 255, 255))
+                  return layer
+              except Exception as e:
+                  sys.stderr.write("default font letter failed: %s\n" % e)
               return None
 
 
@@ -936,25 +968,39 @@ jobs:
                   return 0
 
               if a.keywords.strip() and not a.no_image_search:
-                  glyph, it, title = find_image(a.keywords.strip(), deadline)
+                  try:
+                      glyph, it, title = find_image(a.keywords.strip(), deadline)
+                  except Exception as e:
+                      import traceback
+                      traceback.print_exc()
+                      sys.stderr.write("image search crashed: %s\n" % e)
+                      glyph, it, title = None, None, None
                   if glyph is not None:
                       def render(px, g=glyph, b=base):
                           S = px * 4
                           return place(g, S, b, coverage=COVER).resize((px, px), Image.LANCZOS)
                       write_all(render, a.resdir, a.store_out)
                       print("ICON=image %r license=%s creator=%s" % (title, it.get("license"), it.get("creator")))
+                      print("WROTE=%s store=%s" % (a.resdir, a.store_out))
                       return 0
                   print("ICON=image none")
 
               symbol_terms = a.keywords.strip() or ("build tools" if a.image_id else "")
               if symbol_terms:
-                  glyph, icon_name = pick_material(symbol_terms)
+                  try:
+                      glyph, icon_name = pick_material(symbol_terms)
+                  except Exception as e:
+                      import traceback
+                      traceback.print_exc()
+                      sys.stderr.write("symbol crashed: %s\n" % e)
+                      glyph, icon_name = None, None
                   if glyph is not None:
                       def render(px, g=glyph, b=base):
                           S = px * 4
                           return place(g, S, b, coverage=0.44, shadow=True).resize((px, px), Image.LANCZOS)
                       write_all(render, a.resdir, a.store_out)
                       print("ICON=symbol %r" % icon_name)
+                      print("WROTE=%s store=%s" % (a.resdir, a.store_out))
                       return 0
                   print("ICON=symbol none")
 
@@ -979,6 +1025,7 @@ jobs:
                   return place(g, S, b, coverage=0.50, shadow=False).resize((px, px), Image.LANCZOS)
               write_all(render, a.resdir, a.store_out)
               print("ICON=letter")
+              print("WROTE=%s store=%s" % (a.resdir, a.store_out))
               return 0
 
 
