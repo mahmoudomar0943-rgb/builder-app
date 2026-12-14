@@ -1032,12 +1032,47 @@ jobs:
           if __name__ == "__main__":
               sys.exit(main())
           PYEOF
+          cat > tools/exact_icon.py <<'PYEOF'
+          import os
+          import sys
+
+          from PIL import Image
+
+          src, resdir, store = sys.argv[1], sys.argv[2], sys.argv[3]
+          SIZES = [("mdpi", 48), ("hdpi", 72), ("xhdpi", 96), ("xxhdpi", 144), ("xxxhdpi", 192)]
+          im = Image.open(src).convert("RGBA")
+          if im.size[0] != im.size[1]:
+              raise SystemExit("icon must be square, got %s" % (im.size,))
+          w = im.size[0]
+          px = im.load()
+          white = tot = 0
+          for y in range(0, w, 4):
+              for x in range(0, w, 4):
+                  r, g, b, a = px[x, y]
+                  tot += 1
+                  if a > 200 and r > 235 and g > 235 and b > 235:
+                      white += 1
+          share = white / float(tot or 1)
+          print("white glyph share: %.3f" % share)
+          if share < 0.02 or share > 0.45:
+              raise SystemExit("refusing to ship: this does not look like a white glyph on a tile")
+          for dens, size in SIZES:
+              d = os.path.join(resdir, "mipmap-" + dens)
+              os.makedirs(d, exist_ok=True)
+              im.resize((size, size), Image.LANCZOS).save(os.path.join(d, "ic_launcher.png"))
+              print("wrote %s/ic_launcher.png %dpx" % (d, size))
+          im.resize((512, 512), Image.LANCZOS).save(store)
+          print("wrote %s 512px" % store)
+          print("EXACT=ok")
+          PYEOF
           python3 -m pip install --quiet --disable-pip-version-check pillow > /dev/null 2>&1 || true
           OK=0
           if python3 -c "import PIL" > /dev/null 2>&1; then
-            IMGID=""
-            if [ "$APPID" = "com.mahmoud.builder" ]; then IMGID="72f6439b-e158-440f-96e9-8eb22a514f08"; fi
-            if timeout 110 python3 tools/icon.py --name-file /tmp/appname.txt --emoji "${EMOJI:-}" --color "${COLOR:-}" --keywords "${KEYWORDS:-}" --image-id "$IMGID" --seconds 70 --resdir app/src/main/res --store-out /tmp/icon-512.png; then
+            if [ "$APPID" = "com.mahmoud.builder" ]; then
+              if timeout 60 python3 tools/exact_icon.py assets/builder-icon-512.png app/src/main/res /tmp/icon-512.png; then
+                OK=1
+              fi
+            elif timeout 110 python3 tools/icon.py --name-file /tmp/appname.txt --emoji "${EMOJI:-}" --color "${COLOR:-}" --keywords "${KEYWORDS:-}" --image-id "" --seconds 70 --resdir app/src/main/res --store-out /tmp/icon-512.png; then
               OK=1
             fi
           else
