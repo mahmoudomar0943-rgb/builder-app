@@ -69,6 +69,12 @@ public class MainActivity extends Activity {
     private final Handler ui = new Handler(Looper.getMainLooper());
     private EditText idea;
     private EditText appName;
+    private EditText codeInput;
+    private EditText iconWordsInput;
+    private Button modeBtn;
+    private TextView ideasLabel;
+    private HorizontalScrollView ideasRow;
+    private boolean codeMode = false;
     private String builtName = "";
     private TextView status;
     private TextView log;
@@ -158,14 +164,80 @@ public class MainActivity extends Activity {
         np.topMargin = gap;
         root.addView(appName, np);
 
-        TextView ideasLabel = new TextView(this);
+        modeBtn = new Button(this);
+        modeBtn.setText("\u0639\u0646\u062f\u064a \u0643\u0648\u062f \u062c\u0627\u0647\u0632");
+        modeBtn.setTextSize(14);
+        modeBtn.setAllCaps(false);
+        modeBtn.setBackgroundColor(Color.rgb(232, 240, 254));
+        modeBtn.setTextColor(Color.rgb(26, 115, 232));
+        modeBtn.setOnClickListener(new android.view.View.OnClickListener() {
+            public void onClick(android.view.View v) {
+                codeMode = !codeMode;
+                if (codeMode) {
+                    idea.setVisibility(EditText.GONE);
+                    ideasLabel.setVisibility(TextView.GONE);
+                    ideasRow.setVisibility(HorizontalScrollView.GONE);
+                    codeInput.setVisibility(EditText.VISIBLE);
+                    iconWordsInput.setVisibility(EditText.VISIBLE);
+                    modeBtn.setText("\u0627\u0631\u062c\u0639 \u0644\u062e\u0627\u0646\u0629 \u0627\u0644\u0641\u0643\u0631\u0629");
+                    build.setText("\u0627\u0628\u0646\u064a \u0645\u0646 \u0627\u0644\u0643\u0648\u062f");
+                    status.setText("\u0627\u0644\u0635\u0642 \u0627\u0644\u0643\u0648\u062f \u0643\u0627\u0645\u0644\u060c \u0648\u0627\u0643\u0628\u0633 \u00ab\u0627\u0628\u0646\u064a \u0645\u0646 \u0627\u0644\u0643\u0648\u062f\u00bb. \u0645\u0641\u064a\u0634 \u0645\u0648\u062f\u064a\u0644 \u0648\u0645\u0641\u064a\u0634 \u0631\u0635\u064a\u062f.");
+                } else {
+                    idea.setVisibility(EditText.VISIBLE);
+                    ideasLabel.setVisibility(TextView.VISIBLE);
+                    ideasRow.setVisibility(HorizontalScrollView.VISIBLE);
+                    codeInput.setVisibility(EditText.GONE);
+                    iconWordsInput.setVisibility(EditText.GONE);
+                    modeBtn.setText("\u0639\u0646\u062f\u064a \u0643\u0648\u062f \u062c\u0627\u0647\u0632");
+                    build.setText("\u0627\u0628\u0646\u064a");
+                    status.setText("\u062c\u0627\u0647\u0632. \u0627\u0643\u062a\u0628 \u0627\u0644\u0641\u0643\u0631\u0629 \u0648\u0627\u0643\u0628\u0633 \u00ab\u0627\u0628\u0646\u064a\u00bb.");
+                }
+            }
+        });
+        LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        mp.topMargin = gap;
+        root.addView(modeBtn, mp);
+
+        iconWordsInput = new EditText(this);
+        iconWordsInput.setHint("\u0643\u0644\u0645\u0627\u062a \u0627\u0644\u0623\u064a\u0642\u0648\u0646\u0629 \u0628\u0627\u0644\u0625\u0646\u062c\u0644\u064a\u0632\u064a (\u0627\u062e\u062a\u064a\u0627\u0631\u064a) \u2014 \u0645\u062b\u0627\u0644: calculator math");
+        iconWordsInput.setHintTextColor(Color.rgb(150, 150, 150));
+        iconWordsInput.setTextSize(14);
+        iconWordsInput.setSingleLine(true);
+        iconWordsInput.setInputType(InputType.TYPE_CLASS_TEXT);
+        iconWordsInput.setBackgroundColor(Color.rgb(242, 243, 245));
+        iconWordsInput.setPadding(pad, (int) (12 * d), pad, (int) (12 * d));
+        iconWordsInput.setVisibility(EditText.GONE);
+        LinearLayout.LayoutParams wp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        wp.topMargin = gap;
+        root.addView(iconWordsInput, wp);
+
+        codeInput = new EditText(this);
+        codeInput.setHint("package com.mahmoud.builder;\n\npublic class MainActivity extends android.app.Activity {\n    ... \u0627\u0644\u0643\u0648\u062f \u0643\u0627\u0645\u0644 \u0647\u0646\u0627\n}");
+        codeInput.setHintTextColor(Color.rgb(150, 150, 150));
+        codeInput.setTextSize(12);
+        codeInput.setTypeface(Typeface.MONOSPACE);
+        codeInput.setTextColor(Color.rgb(20, 20, 20));
+        codeInput.setGravity(Gravity.TOP | Gravity.START);
+        codeInput.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        codeInput.setMinLines(10);
+        codeInput.setBackgroundColor(Color.rgb(242, 243, 245));
+        codeInput.setPadding(pad, pad, pad, pad);
+        codeInput.setVisibility(EditText.GONE);
+        root.addView(codeInput, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        ideasLabel = new TextView(this);
         ideasLabel.setText("أفكار جاهزة، اكبس واحدة تتحط في الخانة:");
         ideasLabel.setTextSize(13);
         ideasLabel.setTextColor(Color.rgb(90, 90, 90));
         ideasLabel.setPadding(0, gap, 0, (int) (4 * d));
         root.addView(ideasLabel);
 
-        HorizontalScrollView ideasRow = new HorizontalScrollView(this);
+        ideasRow = new HorizontalScrollView(this);
         ideasRow.setHorizontalScrollBarEnabled(false);
         LinearLayout ideasInner = new LinearLayout(this);
         ideasInner.setOrientation(LinearLayout.HORIZONTAL);
@@ -320,6 +392,8 @@ public class MainActivity extends Activity {
         }
         idea.setText(prefs.getString("last_idea", ""));
         appName.setText(prefs.getString("last_name", ""));
+        codeInput.setText(prefs.getString("last_code", ""));
+        iconWordsInput.setText(prefs.getString("last_words", ""));
         updateQuota();
     }
 
@@ -381,7 +455,68 @@ public class MainActivity extends Activity {
         } });
     }
 
+    private void startBuildFromCode() {
+        final String code = codeInput.getText().toString().trim();
+        if (code.length() < 40 || !code.contains("class MainActivity")) {
+            status.setText("\u0627\u0644\u0643\u0648\u062f \u0644\u0627\u0632\u0645 \u064a\u0643\u0648\u0646 \u0641\u064a\u0647 class MainActivity. \u0627\u0644\u0635\u0642\u0647 \u0643\u0627\u0645\u0644.");
+            return;
+        }
+        builtName = resolveName(appName.getText().toString().trim());
+        lastApkUri = null;
+        hideInstall();
+        build.setEnabled(false);
+        setRetry(false);
+        ui.post(new Runnable() { public void run() { link.setVisibility(TextView.GONE); } });
+        setLog("");
+        lastCode = code;
+        buildStart = System.currentTimeMillis();
+        prefs.edit().putString("last_code", code)
+                .putString("last_words", iconWordsInput.getText().toString().trim()).apply();
+        setBar(20);
+
+        new Thread(new Runnable() {
+            public void run() {
+                try {
+                    String words = iconWordsInput.getText().toString().trim();
+                    setStatus("\u0628\u0628\u0646\u064a \u00ab" + builtName + "\u00bb \u0645\u0646 \u0627\u0644\u0643\u0648\u062f \u0639\u0644\u0649 \u062c\u064a\u062a \u0647\u0628...");
+                    long baseline = latestRunId();
+                    dispatch(builtName, code, "", "", words);
+                    setBar(45);
+                    JSONObject run = waitForRun(baseline);
+                    String conclusion = run.optString("conclusion", "");
+                    int number = run.optInt("run_number", 0);
+                    long runId = run.optLong("id", 0);
+                    if ("success".equals(conclusion)) {
+                        String url = "https://github.com/" + OWNER + "/" + REPO
+                                + "/releases/download/app-" + number + "/app-debug.apk";
+                        lastErrorText = "";
+                        setBar(100);
+                        setStatus("\u062e\u0644\u0635. \u00ab" + builtName + "\u00bb \u0627\u062a\u0628\u0646\u0649 \u0645\u0646 \u0627\u0644\u0643\u0648\u062f.");
+                        setLink(url);
+                        startInstall(url);
+                    } else {
+                        lastErrorText = fetchLog(runId);
+                        setLog(lastErrorText);
+                        setStatus("\u0627\u0644\u0628\u0646\u0627\u0621 \u0641\u0634\u0644. \u0627\u0644\u062e\u0637\u0623 \u062a\u062d\u062a\u060c \u0635\u0644\u062d\u0647 \u0648\u0627\u0643\u0628\u0633 \u062a\u0627\u0646\u064a.");
+                        setRetry(true);
+                        hideBar();
+                    }
+                } catch (Exception e) {
+                    String m = e.getMessage();
+                    setStatus("\u062d\u0635\u0644 \u062e\u0637\u0623: " + (m == null ? e.toString() : m));
+                    setRetry(true);
+                    hideBar();
+                }
+                ui.post(new Runnable() { public void run() { build.setEnabled(true); } });
+            }
+        }).start();
+    }
+
     private void startBuild() {
+        if (codeMode) {
+            startBuildFromCode();
+            return;
+        }
         final String text = idea.getText().toString().trim();
         if (text.length() < 3) {
             status.setText("اكتب الفكرة الأول.");
